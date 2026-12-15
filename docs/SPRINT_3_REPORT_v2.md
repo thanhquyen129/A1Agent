@@ -909,3 +909,24 @@ service cloud.firestore {
   }
 }
 ```
+
+### Google Drive links (sprint3_artifacts)
+
+- Folder: https://drive.google.com/drive/folders/1wZpfR2lLtlfbXGdbSse-RfuJxwfzYBSF
+- LSS_Netpost_11-12-2026.xlsx: https://drive.google.com/file/d/14LlYaXxZhG5bAtEENPXKqF7OzDJyhnw_/view
+- LSS_TONG_HOP_11-12-2026.xlsx: https://drive.google.com/file/d/1BzuCC1Ko2u6gy_8wuj-4yhMflJmfZ_hc/view
+- ui-login-1366x768: https://drive.google.com/file/d/1PjO1c0g6j9_OlhAPm4zp_RDqvSwHG6yZ/view
+- ui-login-1920x1080: https://drive.google.com/file/d/1YDAskGm4dJkKctUUy_yvcrz4M8oD3t-f/view
+- ui-dashboard-1366x768: https://drive.google.com/file/d/1A1KEPn68tFK2i2UtgIDwqJukWXQa_ECm/view
+- ui-dashboard-1920x1080: https://drive.google.com/file/d/1tOk7Qy6cSHQQim4Cm-X2nlGxzdCjHAKg/view
+- ui-modal-edit-1366x768: https://drive.google.com/file/d/1QqZcI2ExBOcbnv4Z1CpPazSsjfCH1TLh/view
+- ui-modal-edit-1920x1080: https://drive.google.com/file/d/1BVMqqfHGPq0ZR20v_CRH-IQrqaRLdK7t/view
+- ui-modal-raw-1366x768: https://drive.google.com/file/d/1tCavxJYgIdTWqoHeVNpPShqIXgtM4C-O/view
+- ui-modal-raw-1920x1080: https://drive.google.com/file/d/1xirlv5Ln4mNLU5hbvu0dLv9w1dlvMUXT/view
+- ui-admin-1366x768: https://drive.google.com/file/d/1J5FsIEFOW8KYU2v6GjQHdFUSLY8-rwc_/view
+- ui-admin-1920x1080: https://drive.google.com/file/d/1Q6XQn4aIRnNTT_S5Y-Kvw5ujiikcs44s/view
+- ui-cr01-wizard-1366x768: https://drive.google.com/file/d/1GBrrsKa1ssZCga4UXJPjSPk8VRYwqmeH/view
+- ui-cr01-wizard-1920x1080: https://drive.google.com/file/d/1YWSXs3rT2R_UV5bUvldPCemWau8chc8V/view
+- ui-cr01-step1-1366x768: https://drive.google.com/file/d/1xSdEkedc17Hqe1Qh-YvNPTHNL-kHMHgU/view
+- ui-cr01-step1-1920x1080: https://drive.google.com/file/d/1OAzhElmMu0W8KhA2InXPy_tBsLSCpWSa/view
+
