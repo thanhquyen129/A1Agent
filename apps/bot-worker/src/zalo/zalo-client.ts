@@ -1,4 +1,6 @@
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getEnv } from '../config/env.js';
 import { createLogger } from '../ops/logger.js';
 import { emitTelegramAlert } from '../ops/telegram-alert.js';
@@ -14,6 +16,17 @@ import {
   type ZcaFactory,
   type ZcaLoginResult,
 } from './types.js';
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Ensure zca-js AttachmentSource filename ends with an extension. */
+export function toZcaAttachmentFilename(filename: string): `${string}.${string}` {
+  const base = filename.replace(/[^\w.-]+/g, '_').replace(/^\.+/, '') || 'file.xlsx';
+  if (/\.[A-Za-z0-9]{1,8}$/.test(base)) {
+    return base as `${string}.${string}`;
+  }
+  return `${base}.xlsx`;
+}
 
 export { mapZcaMessage } from './map-message.js';
 export type { ZcaFactory, ZcaLoginResult } from './types.js';
@@ -122,6 +135,91 @@ export class ZaloMessagingGateway implements IMessagingGateway {
       } catch (err) {
         this.circuit.recordFailure(err instanceof Error ? err.message : String(err));
         throw err;
+      }
+    });
+  }
+
+  /**
+   * Sprint 4 P2: send real .xlsx via zca-js `sendMessage` attachments.
+   * Safe fallback: on attachment failure, send a plain-text notice (no crash).
+   */
+  async sendFile(groupId: string, filename: string, data: Buffer): Promise<string> {
+    if (this.circuit.isOpen()) {
+      throw new Error('ZALO_SEND_CIRCUIT_OPEN');
+    }
+    if (!this.api) {
+      throw new Error('Zalo API not initialized');
+    }
+    if (data.byteLength === 0) {
+      throw new Error('ZALO_SEND_FILE_EMPTY');
+    }
+    const api = this.api;
+    const safeName = toZcaAttachmentFilename(filename);
+    const caption = `File Excel LSS Logistics: ${safeName}`;
+
+    return this.queue.enqueue(async () => {
+      try {
+        await api.sendMessage(
+          {
+            msg: caption,
+            attachments: {
+              data,
+              filename: safeName,
+              metadata: { totalSize: data.byteLength },
+            },
+          },
+          groupId,
+          1,
+        );
+        this.circuit.recordSuccess();
+        log.info(
+          { groupId, filename: safeName, bytes: data.byteLength, mime: XLSX_MIME },
+          'zalo_sendFile_ok',
+        );
+        return `zalo-file-${Date.now()}`;
+      } catch (attachErr) {
+        log.warn(
+          { err: attachErr, groupId, filename: safeName },
+          'zalo_sendFile_attachment_failed_text_fallback',
+        );
+        try {
+          // Fallback: write temp path attachment (some zca builds prefer path string)
+          const dir = mkdtempSync(join(tmpdir(), 'a1-zalo-xlsx-'));
+          const path = join(dir, safeName);
+          writeFileSync(path, data);
+          try {
+            await api.sendMessage({ msg: caption, attachments: path }, groupId, 1);
+            this.circuit.recordSuccess();
+            return `zalo-file-path-${Date.now()}`;
+          } finally {
+            try {
+              rmSync(dir, { recursive: true, force: true });
+            } catch (cleanupErr) {
+              log.warn({ err: cleanupErr, dir }, 'zalo_sendFile_temp_cleanup_failed');
+            }
+          }
+        } catch (pathErr) {
+          log.warn(
+            { err: pathErr, groupId, filename: safeName },
+            'zalo_sendFile_path_failed_text_fallback',
+          );
+          try {
+            await api.sendMessage(
+              {
+                msg: `${caption} (${data.byteLength} bytes). Gửi tệp thất bại — vui lòng tải từ Web Portal.`,
+              },
+              groupId,
+              1,
+            );
+            this.circuit.recordSuccess();
+            return `zalo-file-fallback-${Date.now()}`;
+          } catch (textErr) {
+            this.circuit.recordFailure(
+              textErr instanceof Error ? textErr.message : String(textErr),
+            );
+            throw textErr;
+          }
+        }
       }
     });
   }

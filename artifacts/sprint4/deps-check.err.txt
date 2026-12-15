@@ -1,0 +1,2 @@
+Unused item in ignoreDependencies: jszip
+KNIP_CHECK reported issues — review output above (CI may treat as soft until v1.0.0 cleanup).

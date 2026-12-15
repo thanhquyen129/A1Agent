@@ -24,4 +24,4 @@ if (unusedHints > 0) {
   console.error('DEPS CHECK FAIL');
   process.exit(1);
 }
-console.log('DEPS CHECK PASS — dependency manifests look sane (full knip deferred to Sprint 4 CI)');
+console.log('DEPS CHECK PASS — dependency manifests look sane (knip via scripts/knip-check.mjs)');

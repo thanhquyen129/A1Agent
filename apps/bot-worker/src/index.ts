@@ -209,7 +209,7 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
       billingTier: env.GEMINI_BILLING_TIER,
       cron: env.CRON_DAILY_REPORT_SCHEDULES,
     },
-    'a1agent_sprint3_bot_worker_ready',
+    'a1agent_sprint4_bot_worker_ready',
   );
 
   return { gateway, stop, commandHandler };

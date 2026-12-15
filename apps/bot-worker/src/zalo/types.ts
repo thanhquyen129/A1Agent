@@ -8,7 +8,25 @@ export interface ZcaLoginResult {
     stop?: () => void;
   };
   sendMessage: (
-    payload: { msg: string; quote?: unknown },
+    payload: {
+      msg: string;
+      quote?: unknown;
+      attachments?:
+        | string
+        | {
+            data: Buffer;
+            filename: `${string}.${string}`;
+            metadata: { totalSize: number; width?: number; height?: number };
+          }
+        | Array<
+            | string
+            | {
+                data: Buffer;
+                filename: `${string}.${string}`;
+                metadata: { totalSize: number; width?: number; height?: number };
+              }
+          >;
+    },
     threadId: string,
     type: number,
   ) => Promise<unknown>;

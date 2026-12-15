@@ -1,0 +1,9 @@
+﻿WEB_PORTAL_CHUNKS (pnpm build)
+index-BW6m2BBw.js          94543 bytes
+AdminBotPage-Clyg8l4p.js  19152 bytes
+react-sZSMLy8D.js        143018 bytes
+firebase-89FP6y0z.js     721375 bytes
+exceljs-D79L9hrn.js      939812 bytes
+jszip-CN_NI0iW.js         97503 bytes
+excel-Dx0rk4zd.js          7778 bytes
+P2: entry index ~95KB; firebase/react/AdminBotPage split OK

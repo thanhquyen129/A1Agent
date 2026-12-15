@@ -1,0 +1,13 @@
+
+> a1agent@0.1.0 zero-cost:check F:\code\A1Agent
+> node scripts/zero-cost-check.mjs
+
+ZERO_COST_CHECK PASS
+- No Cloud Functions / Firebase Storage in firebase.json
+- No forbidden paid storage/functions deps
+- Firestore default deny present
+- Excel stays client-side (exceljs)
+- Health bind localhost; UFW SSH-only in setup script
+- Portal query limit(500) present
+
+EXIT_CODE=0

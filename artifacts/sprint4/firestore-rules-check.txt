@@ -1,0 +1,14 @@
+
+> a1agent@0.1.0 firestore:rules-check F:\code\A1Agent
+> node scripts/firestore-rules-check.mjs
+
+FIRESTORE_RULES_CHECK PASS
+- default deny: OK
+- email_verified gate: OK
+- audit hasOnly + allowed_users self-read email_verified (Sprint 4 P2): OK
+- system_status / processed_messages client write locked: OK
+- audit_logs append-only create isStaff + schema: OK
+- message_templates CR-01 admin+schema: OK
+- indexes composites: 4
+
+EXIT_CODE=0

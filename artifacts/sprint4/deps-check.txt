@@ -1,0 +1,86 @@
+
+> a1agent@0.1.0 deps:check F:\code\A1Agent
+> node scripts/deps-check.mjs && node scripts/knip-check.mjs
+
+a1agent: 0 runtime deps
+@a1agent/shared: 2 runtime deps
+@a1agent/bot-worker: 12 runtime deps
+@a1agent/web-portal: 8 runtime deps
+DEPS CHECK PASS — dependency manifests look sane (knip via scripts/knip-check.mjs)
+Unused files (1)
+apps/bot-worker/src/parsers/index.ts
+Unused dependencies (1)
+lucide-react  apps/web-portal/package.json:18:6
+Unused devDependencies (2)
+tailwindcss          apps/web-portal/package.json:34:6
+@vitest/coverage-v8  package.json:39:6
+Unused exports (15)
+isQuotaExhaustedError         function  apps/bot-worker/src/ai/gemini-client.ts:266:17               
+GeminiShipmentDraftSchema     unknown   apps/bot-worker/src/ai/gemini-types.ts:4:14                  
+createFirestoreSendersSource  function  apps/bot-worker/src/db/allowed-command-senders-cache.ts:55:17
+initFirebaseAdmin             function  apps/bot-worker/src/db/firebase-admin.ts:29:17               
+resetFirebaseAdminForTests    function  apps/bot-worker/src/db/firebase-admin.ts:56:17               
+BACKUP_DRIVE_FOLDER_PARTS     unknown   apps/bot-worker/src/ops/backup-firestore.ts:6:14             
+BACKUP_RETENTION_DAYS         unknown   apps/bot-worker/src/ops/backup-firestore.ts:7:14             
+ALLOWED_MIME_TYPES            unknown   apps/bot-worker/src/storage/driveVault.ts:6:14               
+isoToDate                     function  apps/web-portal/src/lib/dates.ts:8:17                        
+normalizeAwbSearch            function  apps/web-portal/src/lib/format.ts:14:17                      
+AdminBotPage                  function  apps/web-portal/src/pages/AdminBotPage.tsx:21:17             
+readDemoSession               function  apps/web-portal/src/services/authService.ts:27:17            
+saveDemoSession               function  apps/web-portal/src/services/authService.ts:54:17            
+clearDemoSession              function  apps/web-portal/src/services/authService.ts:58:17            
+resetDemoShipmentsForDate     function  apps/web-portal/src/services/demoStore.ts:158:17
+Unused exported types (47)
+CircuitState               type       apps/bot-worker/src/ai/circuit-breaker.ts:7:13              
+GenAiGenerateParams        interface  apps/bot-worker/src/ai/genai-sdk-adapter.ts:3:18            
+GenAiGenerateResult        interface  apps/bot-worker/src/ai/genai-sdk-adapter.ts:9:18            
+GenAiUploadedFile          interface  apps/bot-worker/src/ai/genai-sdk-adapter.ts:20:18           
+BotStatusSnapshot          interface  apps/bot-worker/src/commands/commandHandler.ts:13:18        
+CommandHandlerDeps         interface  apps/bot-worker/src/commands/commandHandler.ts:20:18        
+BotEnv                     type       apps/bot-worker/src/config/env.ts:85:13                     
+SnapshotUnsubscribe        interface  apps/bot-worker/src/db/allowed-command-senders-cache.ts:5:18
+SendersSnapshotSource      interface  apps/bot-worker/src/db/allowed-command-senders-cache.ts:9:18
+FirebaseBundle             interface  apps/bot-worker/src/db/firebase-admin.ts:9:18               
+FirestoreDocSnap           interface  apps/bot-worker/src/db/firestore-adapter.ts:4:18            
+FirestoreTx                interface  apps/bot-worker/src/db/firestore-adapter.ts:10:18           
+SnapshotUnsubscribe        interface  apps/bot-worker/src/db/message-templates-cache.ts:10:18     
+SnapshotUnsubscribe        interface  apps/bot-worker/src/db/monitored-groups-cache.ts:6:18       
+SystemStatusSnapshot       interface  apps/bot-worker/src/db/system-status-writer.ts:7:18         
+ShipmentRevisionEntry      interface  apps/bot-worker/src/db/types.ts:3:18                        
+ProcessedMessageDoc        interface  apps/bot-worker/src/db/types.ts:20:18                       
+ApplyUpdateInput           interface  apps/bot-worker/src/domain/shipment-revision.ts:18:18       
+BackupShipmentDoc          interface  apps/bot-worker/src/ops/backup-firestore.ts:9:18            
+BackupDriveApi             interface  apps/bot-worker/src/ops/backup-firestore.ts:14:18           
+BackupFirestoreSource      interface  apps/bot-worker/src/ops/backup-firestore.ts:26:18           
+ShutdownHooks              interface  apps/bot-worker/src/ops/graceful-shutdown.ts:5:18           
+HealthPayloadBuilder       interface  apps/bot-worker/src/ops/healthServer.ts:7:18                
+HealthServerHandle         interface  apps/bot-worker/src/ops/healthServer.ts:11:18               
+AppLogger                  type       apps/bot-worker/src/ops/logger.ts:35:13                     
+AlertSink                  type       apps/bot-worker/src/ops/telegram-alert.ts:6:13              
+DetectIntentOptions        interface  apps/bot-worker/src/parsers/intent-detector.ts:12:18        
+TemplateParseContext       interface  apps/bot-worker/src/parsers/template-parser.ts:11:18        
+BufferedMessage            interface  apps/bot-worker/src/pipeline/context-window.ts:1:18         
+ContextWindowOptions       interface  apps/bot-worker/src/pipeline/context-window.ts:11:18        
+DraftsToShipmentsParams    interface  apps/bot-worker/src/pipeline/gemini-draft-mapper.ts:13:18   
+MessageProcessorDeps       interface  apps/bot-worker/src/pipeline/messageProcessor.ts:16:18      
+InboundMessageWithBuffers  type       apps/bot-worker/src/pipeline/messageProcessor.ts:35:13      
+WorkerMetricsSnapshot      interface  apps/bot-worker/src/pipeline/metrics.ts:1:18                
+AttachmentKind             type       apps/bot-worker/src/pipeline/parse-pipeline.ts:35:13        
+IncomingMessage            interface  apps/bot-worker/src/pipeline/parse-pipeline.ts:37:18        
+CronSchedulerOptions       interface  apps/bot-worker/src/scheduler/cronScheduler.ts:6:18         
+DriveUploadInput           interface  apps/bot-worker/src/storage/driveVault.ts:14:18             
+OutboundCircuitState       type       apps/bot-worker/src/zalo/outbound-circuit-breaker.ts:6:13   
+SendJob                    type       apps/bot-worker/src/zalo/send-queue.ts:5:13                 
+SendQueueOptions           interface  apps/bot-worker/src/zalo/send-queue.ts:7:18                 
+InboundAttachment          interface  apps/bot-worker/src/zalo/types.ts:43:18                     
+ZaloClientDeps             interface  apps/bot-worker/src/zalo/zalo-client.ts:36:18               
+WriteAuditInput            interface  apps/web-portal/src/services/auditService.ts:6:18           
+DownloadedFile             interface  apps/web-portal/src/services/excelDownload.ts:3:18          
+ExcelDownloadGroup         interface  apps/web-portal/src/services/excelDownload.ts:9:18          
+FirebaseConfigState        type       apps/web-portal/src/services/firebase.ts:14:13
+Configuration hints
+KNIP/DEPS CHECK PASS — manifests sane; knip output reviewed
+Unused item in ignoreDependencies: jszip
+KNIP_CHECK reported issues � review output above (CI may treat as soft until v1.0.0 cleanup).
+
+EXIT_CODE=0

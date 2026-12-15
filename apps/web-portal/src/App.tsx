@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
 import { ConfigErrorPage } from './pages/ConfigErrorPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
-import { AdminBotPage } from './pages/AdminBotPage.js';
 import { signOutPortal, watchAuth, type PortalUser } from './services/authService.js';
 import {
   getFirebaseConfigState,
   isDemoModeActive,
   isFirebaseMisconfigured,
 } from './services/firebase.js';
+
+// Sprint 4 P2: keep AdminBotPage (TemplateManager + heavy UI) out of entry chunk.
+const AdminBotPage = lazy(async () => {
+  const mod = await import('./pages/AdminBotPage.js');
+  return { default: mod.AdminBotPage };
+});
 
 type View = 'dashboard' | 'admin';
 
@@ -78,7 +83,15 @@ export function App() {
       </nav>
 
       {view === 'admin' && user.role === 'admin' ? (
-        <AdminBotPage user={user} onBack={() => setView('dashboard')} />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[40vh] items-center justify-center text-slate-600">
+              Đang tải trang quản trị...
+            </div>
+          }
+        >
+          <AdminBotPage user={user} onBack={() => setView('dashboard')} />
+        </Suspense>
       ) : (
         <DashboardPage
           user={user}

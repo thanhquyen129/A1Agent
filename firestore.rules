@@ -29,8 +29,13 @@ service cloud.firestore {
     }
 
     // Append-only audit schema: actor must match auth email; text fields size-capped.
+    // Sprint 4 P2: hasOnly rejects undeclared keys (before/after/note optional).
     function isValidAuditLog() {
-      return request.resource.data.keys().hasAll([
+      return request.resource.data.keys().hasOnly([
+          'id', 'actorEmail', 'action', 'entityType', 'entityId', 'at',
+          'before', 'after', 'note'
+        ])
+        && request.resource.data.keys().hasAll([
           'id', 'actorEmail', 'action', 'entityType', 'entityId', 'at'
         ])
         && request.resource.data.id is string
@@ -70,7 +75,11 @@ service cloud.firestore {
     }
 
     match /allowed_users/{email} {
-      allow read: if isAdmin() || (isAuthenticated() && request.auth.token.email == email);
+      // Sprint 4 P2: self-read requires verified email (not only email match).
+      allow read: if isAdmin()
+        || (isAuthenticated()
+          && request.auth.token.email_verified == true
+          && request.auth.token.email == email);
       allow write: if isAdmin();
     }
 

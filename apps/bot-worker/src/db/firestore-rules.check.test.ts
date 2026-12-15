@@ -31,6 +31,21 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
     expect(rules).toMatch(/email_verified\s*==\s*true/);
   });
 
+  it('Sprint 4 P2: isValidAuditLog uses keys().hasOnly with optional before/after/note', () => {
+    expect(rules).toMatch(/keys\(\)\.hasOnly\(\[/);
+    expect(rules).toContain("'before'");
+    expect(rules).toContain("'after'");
+    expect(rules).toContain("'note'");
+    expect(rules).toMatch(/keys\(\)\.hasAll\(\[/);
+  });
+
+  it('Sprint 4 P2: allowed_users self-read requires email_verified', () => {
+    const block = rules.match(/match \/allowed_users\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(block).toBeTruthy();
+    expect(block![0]).toMatch(/email_verified\s*==\s*true/);
+    expect(block![0]).toMatch(/request\.auth\.token\.email\s*==\s*email/);
+  });
+
   it('locks client writes on system_status and processed_messages', () => {
     for (const col of ['system_status', 'processed_messages']) {
       const block = rules.match(new RegExp(`match /${col}/\\{[^}]+\\}[\\s\\S]*?\\n\\s*\\}`));

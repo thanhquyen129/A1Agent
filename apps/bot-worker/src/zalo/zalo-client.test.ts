@@ -7,7 +7,7 @@ import { createSystemStatusWriter } from '../db/system-status-writer.js';
 import { setAlertSinkForTests } from '../ops/telegram-alert.js';
 import { mapZcaMessage } from './map-message.js';
 import { type ZcaLoginResult } from './types.js';
-import { ZaloMessagingGateway } from './zalo-client.js';
+import { toZcaAttachmentFilename, ZaloMessagingGateway } from './zalo-client.js';
 
 type MockApi = ZcaLoginResult & {
   emit: (event: string, payload: unknown) => void;
@@ -258,6 +258,159 @@ describe('ZaloMessagingGateway orchestrator', () => {
     await gw.initialize();
     expect(usedSession).toBe(true);
     expect(gw.getStatus()).toBe('ONLINE');
+    await gw.disconnect();
+  });
+
+  it('toZcaAttachmentFilename appends .xlsx when missing extension', () => {
+    expect(toZcaAttachmentFilename('LSS_Netpost_11-12-2026.xlsx')).toBe(
+      'LSS_Netpost_11-12-2026.xlsx',
+    );
+    expect(toZcaAttachmentFilename('report')).toBe('report.xlsx');
+  });
+
+  it('sendFile sends xlsx buffer attachment via zca-js sendMessage', async () => {
+    const calls: unknown[] = [];
+    const api = mockApi({
+      sendMessage: async (payload, threadId, type) => {
+        calls.push({ payload, threadId, type });
+        return undefined;
+      },
+    });
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      zcaFactory: {
+        loginQR: async () => api,
+        loginWithSession: async () => api,
+      },
+    });
+    await gw.initialize();
+    const xlsx = Buffer.from('PK\x03\x04fake-xlsx');
+    const id = await gw.sendFile('g1', 'LSS_Netpost_11-12-2026.xlsx', xlsx);
+    expect(id).toMatch(/^zalo-file-/);
+    expect(calls).toHaveLength(1);
+    const first = calls[0] as {
+      payload: { msg: string; attachments: { data: Buffer; filename: string } };
+      threadId: string;
+      type: number;
+    };
+    expect(first.threadId).toBe('g1');
+    expect(first.type).toBe(1);
+    expect(first.payload.attachments.filename).toBe('LSS_Netpost_11-12-2026.xlsx');
+    expect(first.payload.attachments.data.equals(xlsx)).toBe(true);
+    await gw.disconnect();
+  });
+
+  it('sendFile falls back to text when attachment and path send both fail', async () => {
+    let attempts = 0;
+    const api = mockApi({
+      sendMessage: async (payload) => {
+        attempts += 1;
+        if (attempts <= 2) {
+          throw new Error('attach fail');
+        }
+        if (!('attachments' in payload) || payload.attachments === undefined) {
+          return undefined;
+        }
+        throw new Error('unexpected attach on fallback');
+      },
+    });
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      zcaFactory: {
+        loginQR: async () => api,
+        loginWithSession: async () => api,
+      },
+    });
+    await gw.initialize();
+    const id = await gw.sendFile('g1', 'LSS_X.xlsx', Buffer.from('xlsx-bytes'));
+    expect(id).toMatch(/^zalo-file-fallback-/);
+    expect(attempts).toBe(3);
+    await gw.disconnect();
+  });
+
+  it('sendFile rejects empty buffer', async () => {
+    const api = mockApi();
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      zcaFactory: {
+        loginQR: async () => api,
+        loginWithSession: async () => api,
+      },
+    });
+    await gw.initialize();
+    await expect(gw.sendFile('g1', 'empty.xlsx', Buffer.alloc(0))).rejects.toThrow(
+      /ZALO_SEND_FILE_EMPTY/,
+    );
+    await gw.disconnect();
+  });
+
+  it('sendFile blocks when circuit open and when API missing', async () => {
+    const api = mockApi();
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      zcaFactory: {
+        loginQR: async () => api,
+        loginWithSession: async () => api,
+      },
+    });
+    await expect(gw.sendFile('g1', 'a.xlsx', Buffer.from('x'))).rejects.toThrow(
+      /Zalo API not initialized/,
+    );
+    await gw.initialize();
+    const cb = gw.getCircuitBreaker();
+    cb.recordFailure('e1');
+    cb.recordFailure('e2');
+    cb.recordFailure('e3');
+    await expect(gw.sendFile('g1', 'a.xlsx', Buffer.from('x'))).rejects.toThrow(/CIRCUIT_OPEN/);
+    await gw.disconnect();
+  });
+
+  it('sendFile succeeds via path attachment when buffer attach fails', async () => {
+    let n = 0;
+    const api = mockApi({
+      sendMessage: async (payload) => {
+        n += 1;
+        if (n === 1) throw new Error('buffer attach fail');
+        if (typeof payload.attachments === 'string') return undefined;
+        throw new Error('unexpected');
+      },
+    });
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      zcaFactory: {
+        loginQR: async () => api,
+        loginWithSession: async () => api,
+      },
+    });
+    await gw.initialize();
+    const id = await gw.sendFile('g1', 'LSS_path.xlsx', Buffer.from('xlsx'));
+    expect(id).toMatch(/^zalo-file-path-/);
+    await gw.disconnect();
+  });
+
+  it('sendFile throws when buffer, path, and text fallbacks all fail', async () => {
+    const api = mockApi({
+      sendMessage: async () => {
+        throw new Error('all fail');
+      },
+    });
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      zcaFactory: {
+        loginQR: async () => api,
+        loginWithSession: async () => api,
+      },
+    });
+    await gw.initialize();
+    await expect(gw.sendFile('g1', 'LSS_fail.xlsx', Buffer.from('xlsx'))).rejects.toThrow(
+      /all fail/,
+    );
     await gw.disconnect();
   });
 

@@ -10,6 +10,9 @@ export type ParsedCommand =
       groupHint?: string | undefined;
     }
   | { kind: 'bot_status' }
+  | { kind: 'summary_day'; dateIso: string }
+  | { kind: 'lookup_awb'; awbQuery: string }
+  | { kind: 'list_groups' }
   | { kind: 'unknown' };
 
 function stripDiacritics(input: string): string {
@@ -63,7 +66,11 @@ export function parseCommand(text: string, now: Date = new Date()): ParsedComman
   const today = toFlightDateInVn(now);
   const groupHint = extractGroupHint(normalized, raw);
 
-  if (/(trang thai bot|status bot|bot status)/.test(normalized)) {
+  // Sprint 4 handover aliases (#tongket, #trangthai, …)
+  const hash = parseHashCommand(normalized, today);
+  if (hash) return hash;
+
+  if (/(trang thai bot|status bot|bot status|#?\s*trangthai)/.test(normalized)) {
     return { kind: 'bot_status' };
   }
 
@@ -121,7 +128,30 @@ export function parseCommand(text: string, now: Date = new Date()): ParsedComman
   return { kind: 'unknown' };
 }
 
+function parseHashCommand(normalized: string, today: string): ParsedCommand | undefined {
+  if (/^#?\s*tongket\b/.test(normalized) || /^#?\s*tong_ket\b/.test(normalized)) {
+    return { kind: 'summary_day', dateIso: today };
+  }
+  if (/^#?\s*trangthai\b/.test(normalized) || /^#?\s*trang_thai\b/.test(normalized)) {
+    return { kind: 'bot_status' };
+  }
+  if (/^#?\s*danhsachnhom\b/.test(normalized) || /^#?\s*danh_sach_nhom\b/.test(normalized)) {
+    return { kind: 'list_groups' };
+  }
+  const lookup = normalized.match(/^#?\s*kiemtra\s+(.+)$/);
+  if (lookup?.[1]) {
+    return { kind: 'lookup_awb', awbQuery: lookup[1].trim() };
+  }
+  const retail = normalized.match(/^#?\s*xuatbanle\s+(.+)$/);
+  if (retail?.[1]) {
+    return { kind: 'export_day', dateIso: today, groupHint: retail[1].trim() };
+  }
+  return undefined;
+}
+
 export function isCommandLike(text: string): boolean {
   const n = stripDiacritics(text);
-  return /(xuat|bang ke|trang thai bot)/.test(n);
+  return /(xuat|bang ke|trang thai bot|#?\s*(tongket|kiemtra|xuatbanle|danhsachnhom|trangthai))/.test(
+    n,
+  );
 }

@@ -48,4 +48,20 @@ describe('commandParser', () => {
     expect(isCommandLike('xuất hôm nay')).toBe(true);
     expect(isCommandLike('hello')).toBe(false);
   });
+
+  it('parses Sprint 4 # handover aliases', () => {
+    expect(parseCommand('#tongket', now)).toEqual({ kind: 'summary_day', dateIso: '2026-12-15' });
+    expect(parseCommand('#trangthai', now)).toEqual({ kind: 'bot_status' });
+    expect(parseCommand('#danhsachnhom', now)).toEqual({ kind: 'list_groups' });
+    expect(parseCommand('#kiemtra 809-2012 5081', now)).toEqual({
+      kind: 'lookup_awb',
+      awbQuery: '809-2012 5081',
+    });
+    const retail = parseCommand('#xuatbanle Netpost', now);
+    expect(retail.kind).toBe('export_day');
+    if (retail.kind === 'export_day') {
+      expect(retail.groupHint?.toLowerCase()).toContain('netpost');
+    }
+    expect(isCommandLike('#tongket')).toBe(true);
+  });
 });

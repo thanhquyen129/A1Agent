@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "infra/oracle/*.{js,cjs,ts,sh}"],
+      "project": ["scripts/**/*.mjs"]
+    },
+    "packages/shared": {
+      "entry": ["src/index.ts", "src/excel/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/bot-worker": {
+      "entry": ["src/index.ts", "src/ops/backup-firestore-cli.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/web-portal": {
+      "entry": ["src/main.tsx", "index.html"],
+      "project": ["src/**/*.{ts,tsx}"]
+    }
+  },
+  "ignore": [
+    "artifacts/**",
+    "docs/**",
+    "prompts/**",
+    "**/dist/**",
+    "**/*.test.ts",
+    "**/*.test.tsx"
+  ],
+  "ignoreDependencies": ["@types/*", "jszip"]
+}

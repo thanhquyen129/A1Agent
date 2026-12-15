@@ -102,7 +102,7 @@ export class CommandHandler {
     if (cmd.kind === 'unknown') {
       await this.enqueueText(
         replyGroupId,
-        'Không nhận diện được lệnh. Thử: "xuất hôm nay", "xuất hôm qua", "xuất ngày 11/12", "bảng kê tuần này", "bảng kê tháng 12", "trạng thái bot".',
+        'Không nhận diện được lệnh. Thử: "xuất hôm nay", "#tongket", "#kiemtra [AWB]", "#xuatbanle [Khách]", "#danhsachnhom", "#trangthai".',
       );
       return;
     }
@@ -111,6 +111,73 @@ export class CommandHandler {
       await this.enqueueText(
         replyGroupId,
         `[LSS LOGISTICS] Trạng thái bot: ${s.gatewayStatus} | Uptime ${s.uptimeSec}s | Tin đã xử lý: ${s.messagesProcessed} | Lượt AI hôm nay: ${s.geminiCallsToday}`,
+      );
+      return;
+    }
+    if (cmd.kind === 'list_groups') {
+      const groups = this.deps.groups.listActive();
+      if (groups.length === 0) {
+        await this.enqueueText(replyGroupId, 'Hiện chưa có nhóm Zalo nào đang được theo dõi.');
+        return;
+      }
+      const lines = groups.map((g) => `• ${g.groupName} (${g.groupId})`);
+      await this.enqueueText(
+        replyGroupId,
+        `[LSS LOGISTICS] Nhóm đang theo dõi (${groups.length}):\n${lines.join('\n')}`,
+      );
+      return;
+    }
+    if (cmd.kind === 'lookup_awb') {
+      const q = cmd.awbQuery.replace(/\s+/g, '');
+      const today = toFlightDateInVn(new Date());
+      const fromIso = (() => {
+        const [y, m, d] = today.split('-').map((x) => Number.parseInt(x, 10));
+        const dt = new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1));
+        dt.setUTCDate(dt.getUTCDate() - 30);
+        return dt.toISOString().slice(0, 10);
+      })();
+      const docs = await this.deps.repo.listByFlightDateRange({
+        fromIso,
+        toIso: today,
+        limit: 500,
+      });
+      const hit = docs.filter(
+        (d) => d.awbNumber.includes(q) || d.awbNumber.replace(/-/g, '').includes(q),
+      );
+      if (hit.length === 0) {
+        await this.enqueueText(replyGroupId, `Không tìm thấy vận đơn khớp «${cmd.awbQuery}».`);
+        return;
+      }
+      const lines = hit.slice(0, 5).map((d) => {
+        const fee = d.securityFeeVnd.toLocaleString('vi-VN');
+        return `• ${d.awbNumber} | ${d.flightDate} | ${d.pieces} kiện / ${d.weightKg}kg | ${d.status} | phí ${fee}đ`;
+      });
+      await this.enqueueText(
+        replyGroupId,
+        `[LSS LOGISTICS] Kết quả #kiemtra (${hit.length}):\n${lines.join('\n')}`,
+      );
+      return;
+    }
+    if (cmd.kind === 'summary_day') {
+      const groups = this.deps.groups.listActive();
+      const lines: string[] = [];
+      let totalPieces = 0;
+      let totalKg = 0;
+      for (const g of groups) {
+        const docs = await this.deps.repo.listByFlightDateRange({
+          fromIso: cmd.dateIso,
+          toIso: cmd.dateIso,
+          groupId: g.groupId,
+          limit: 500,
+        });
+        const sum = summarize(docs);
+        totalPieces += sum.pieces;
+        totalKg += sum.kg;
+        lines.push(`• ${g.groupName}: ${sum.awb} AWB / ${sum.pieces} kiện / ${sum.kg} kg`);
+      }
+      await this.enqueueText(
+        replyGroupId,
+        `[LSS LOGISTICS] #tongket ${isoToVi(cmd.dateIso)}: ${totalPieces} kiện | ${totalKg.toLocaleString('vi-VN')} kg\n${lines.join('\n') || '• Không có phát sinh.'}`,
       );
       return;
     }

@@ -323,4 +323,79 @@ describe('CommandHandler', () => {
     expect(gateway.files.every((f) => !f.filename.includes('Empty'))).toBe(true);
     expect(gateway.sent.some((s) => s.text.includes('không phát sinh'))).toBe(true);
   });
+
+  it('handles Sprint 4 # aliases: tongket, kiemtra, danhsachnhom, trangthai, xuatbanle', async () => {
+    const { repo, gateway, sendQueue, handler } = makeHandler();
+    await gateway.initialize();
+    await repo.createOrUpdateShipment({
+      shipment: baseShipment({ awbNumber: '809-20125081', status: 'UPDATED' }),
+      groupName: 'Netpost',
+      senderId: 's1',
+      senderName: 'Staff',
+      rawMessage: 'x',
+    });
+
+    const now = new Date('2026-12-15T10:00:00+07:00');
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: '#trangthai',
+      replyGroupId: 'g1',
+      now,
+    });
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: '#danhsachnhom',
+      replyGroupId: 'g1',
+      now,
+    });
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: '#tongket',
+      replyGroupId: 'g1',
+      now,
+    });
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: '#kiemtra 809-2012 5081',
+      replyGroupId: 'g1',
+      now,
+    });
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: '#kiemtra 000-99999999',
+      replyGroupId: 'g1',
+      now,
+    });
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: '#xuatbanle Netpost',
+      replyGroupId: 'g1',
+      now,
+    });
+    await sendQueue.drain(15_000);
+
+    expect(gateway.sent.some((s) => s.text.includes('Trạng thái bot'))).toBe(true);
+    expect(gateway.sent.some((s) => s.text.includes('Nhóm đang theo dõi'))).toBe(true);
+    expect(gateway.sent.some((s) => s.text.includes('#tongket'))).toBe(true);
+    expect(gateway.sent.some((s) => s.text.includes('#kiemtra'))).toBe(true);
+    expect(gateway.sent.some((s) => s.text.includes('Không tìm thấy vận đơn'))).toBe(true);
+    expect(gateway.files.length).toBeGreaterThan(0);
+
+    const empty = makeHandler({ seedGroups: false });
+    await empty.gateway.initialize();
+    await empty.handler.handleInbound({
+      senderId: 'boss',
+      text: '#danhsachnhom',
+      replyGroupId: 'g1',
+      now,
+    });
+    await empty.handler.handleInbound({
+      senderId: 'boss',
+      text: '#tongket',
+      replyGroupId: 'g1',
+      now,
+    });
+    await empty.sendQueue.drain(3000);
+    expect(empty.gateway.sent.some((s) => s.text.includes('chưa có nhóm'))).toBe(true);
+  });
 });

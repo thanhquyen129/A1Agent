@@ -1,0 +1,10 @@
+
+> a1agent@0.1.0 audit:high F:\code\A1Agent
+> pnpm audit --audit-level=high
+
+12 vulnerabilities found
+Severity: 11 moderate | 1 high (1 ignored)
+(node:9096) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+EXIT_CODE=0

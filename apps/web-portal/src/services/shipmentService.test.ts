@@ -10,6 +10,15 @@ describe('shipmentService (demo)', () => {
     expect(totals.totalPieces).toBeGreaterThan(0);
   });
 
+  it('computeKpiTotals warning count includes NEEDS_CHECK and UPDATED', () => {
+    const totals = computeKpiTotals(demoShipments);
+    const expected = demoShipments.filter(
+      (s) => s.status === 'NEEDS_CHECK' || s.status === 'UPDATED',
+    ).length;
+    expect(totals.needsCheckCount).toBe(expected);
+    expect(totals.needsCheckCount).toBeGreaterThan(0);
+  });
+
   it('updateShipment sets OK when markReviewed', async () => {
     const target = demoShipments.find((s) => s.status === 'NEEDS_CHECK');
     expect(target).toBeDefined();

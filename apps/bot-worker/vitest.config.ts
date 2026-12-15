@@ -32,6 +32,10 @@ export default defineConfig({
         'src/zalo/zca-sdk-adapter.ts',
         'src/storage/drive-apis.ts',
         'src/db/firebase-admin.ts',
+        // Live cron CLI (needs Firebase/Drive credentials).
+        'src/ops/backup-firestore-cli.ts',
+        // Chaos suite is behavioral evidence; keep out of line % gates.
+        'src/chaos/**',
         // Test doubles / type-only modules (no production logic).
         'src/zalo/mock-gateway.ts',
         'src/zalo/types.ts',

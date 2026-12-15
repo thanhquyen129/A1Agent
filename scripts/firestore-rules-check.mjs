@@ -29,6 +29,22 @@ if (!/email_verified\s*==\s*true/.test(rules)) {
   fail('isAllowedUser() must require request.auth.token.email_verified == true');
 }
 
+// Sprint 4 P2 — audit hasOnly + allowed_users self-read email_verified
+if (!/keys\(\)\.hasOnly\(\[/.test(rules)) {
+  fail('isValidAuditLog() must use keys().hasOnly([...])');
+}
+for (const opt of ['before', 'after', 'note']) {
+  if (!rules.includes(`'${opt}'`)) fail(`isValidAuditLog hasOnly must allow optional key ${opt}`);
+}
+const allowedUsers = rules.match(/match \/allowed_users\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+if (!allowedUsers) fail('missing allowed_users rules');
+if (!/email_verified\s*==\s*true/.test(allowedUsers[0])) {
+  fail('allowed_users self-read must require request.auth.token.email_verified == true');
+}
+if (!/request\.auth\.token\.email\s*==\s*email/.test(allowedUsers[0])) {
+  fail('allowed_users self-read must match request.auth.token.email == email');
+}
+
 // Bot-only collections — client write locked (audit_logs is append-only create)
 for (const col of ['system_status', 'processed_messages']) {
   const block = rules.match(new RegExp(`match /${col}/\\{[^}]+\\}[\\s\\S]*?\\n\\s*\\}`));
@@ -102,6 +118,7 @@ if (!hasGroupFlightAwb) {
 console.log('FIRESTORE_RULES_CHECK PASS');
 console.log('- default deny: OK');
 console.log('- email_verified gate: OK');
+console.log('- audit hasOnly + allowed_users self-read email_verified (Sprint 4 P2): OK');
 console.log('- system_status / processed_messages client write locked: OK');
 console.log('- audit_logs append-only create isStaff + schema: OK');
 console.log('- message_templates CR-01 admin+schema: OK');

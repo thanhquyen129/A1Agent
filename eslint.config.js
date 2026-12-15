@@ -14,6 +14,8 @@ export default tseslint.config(
       'apps/web-portal/dist/**',
       'scripts/**',
       'artifacts/**',
+      // PM2 / bash infra (CommonJS require is intentional).
+      'infra/**',
     ],
   },
   eslint.configs.recommended,

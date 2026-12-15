@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['feat/**', 'fix/**', 'main']
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: typecheck · lint · test · build · security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Secret scan
+        run: pnpm secret:scan
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Coverage gates
+        run: pnpm test:coverage
+
+      - name: Build
+        run: pnpm build
+
+      - name: Firestore rules check
+        run: pnpm firestore:rules-check
+
+      - name: Dependency sanity / knip
+        run: pnpm deps:check
+
+      - name: Audit (high+)
+        run: pnpm audit:high
+
+      - name: Zero-cost billing guard (static)
+        run: pnpm zero-cost:check
+
+      - name: Chaos drill (simulated)
+        run: pnpm chaos:drill

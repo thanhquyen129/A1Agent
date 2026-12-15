@@ -69,7 +69,8 @@ export function computeKpiTotals(rows: ShipmentRecord[]): KpiTotals {
   let needsCheckCount = 0;
 
   for (const row of rows) {
-    if (row.status === 'NEEDS_CHECK') {
+    // Sprint 4 P2: warning KPI counts both NEEDS_CHECK and UPDATED (amber rows).
+    if (row.status === 'NEEDS_CHECK' || row.status === 'UPDATED') {
       needsCheckCount += 1;
     }
     if (!isCountableForKpi(row.status)) continue;
