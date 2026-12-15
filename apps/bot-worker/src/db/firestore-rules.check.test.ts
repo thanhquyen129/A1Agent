@@ -1,0 +1,61 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+function resolveRepoFile(name: string): string {
+  const candidates = [resolve(process.cwd(), name), resolve(process.cwd(), '../..', name)];
+  const hit = candidates.find((p) => existsSync(p));
+  if (!hit) throw new Error(`Missing ${name}`);
+  return hit;
+}
+
+/**
+ * P1.3 — static security policy checks for firestore.rules + indexes
+ * (mirrors scripts/firestore-rules-check.mjs for CI evidence in vitest).
+ */
+describe('firestore.rules & firestore.indexes.json security policy', () => {
+  const rules = readFileSync(resolveRepoFile('firestore.rules'), 'utf8');
+  const indexes = JSON.parse(readFileSync(resolveRepoFile('firestore.indexes.json'), 'utf8')) as {
+    indexes: Array<{ collectionGroup: string; fields: Array<{ fieldPath: string }> }>;
+  };
+
+  it('has default deny and never opens allow read, write: if true', () => {
+    expect(rules).toContain("rules_version = '2'");
+    expect(rules).toMatch(
+      /match\s+\/\{document=\*\*\}\s*\{\s*allow\s+read,\s*write:\s*if\s+false;/,
+    );
+    expect(rules).not.toMatch(/allow\s+read,\s*write:\s*if\s+true/);
+  });
+
+  it('locks client writes on system_status, processed_messages, audit_logs', () => {
+    for (const col of ['system_status', 'processed_messages', 'audit_logs']) {
+      const block = rules.match(new RegExp(`match /${col}/\\{[^}]+\\}[\\s\\S]*?\\n\\s*\\}`));
+      expect(block, col).toBeTruthy();
+      expect(
+        /allow write:\s*if false/.test(block![0]) ||
+          /allow read, write:\s*if false/.test(block![0]),
+      ).toBe(true);
+    }
+  });
+
+  it('CR-01 message_templates: staff read, admin write + schema keys', () => {
+    const tmpl = rules.match(/match \/message_templates\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(tmpl).toBeTruthy();
+    expect(tmpl![0]).toMatch(/allow read:\s*if isStaff\(\)/);
+    expect(tmpl![0]).toMatch(/allow create, update:\s*if isAdmin\(\)/);
+    for (const key of ['id', 'name', 'sampleMessage', 'fieldAliases', 'enabled', 'priority']) {
+      expect(tmpl![0]).toContain(`'${key}'`);
+    }
+  });
+
+  it('indexes JSON includes shipments groupId+flightDate+awbNumber', () => {
+    expect(indexes.indexes.length).toBeGreaterThanOrEqual(1);
+    expect(
+      indexes.indexes.some(
+        (idx) =>
+          idx.collectionGroup === 'shipments' &&
+          idx.fields.map((f) => f.fieldPath).join(',') === 'groupId,flightDate,awbNumber',
+      ),
+    ).toBe(true);
+  });
+});

@@ -8,7 +8,7 @@
 - **Phiên bản báo cáo:** `v1`
 - **Thời gian hoàn thành:** `2026-12-15 15:05 +07`
 - **Git Branch:** `feat/sprint-2-zalo-firestore-drive`
-- **Commit SHA cuối cùng:** `86d9a6b79a33f1531b1db3b622058c8d4fa5f27dfbefc2ca1d763ab2bd82c4cc`
+- **Commit SHA cuối cùng:** `0c04971bbab6fe153d7bc37c5d78419ee0db06bcefa5648c7ce35868af865736`
 - **Commit base (main sau merge Sprint 1):** `2e0689fe974fca77c9a754170bb62410e188de85fa4fa280ad56e0120abc3b84`
 - **Mã nhiệm vụ:** `SPRINT-02`
 - **Prompt:** `02_SPRINT_2_PROMPT_ZALO_BOT_FIRESTORE_DRIVE` (+ Mục 6 CR-01/CR-02)

@@ -7,33 +7,18 @@ import { type SystemStatusWriter } from '../db/system-status-writer.js';
 import { OutboundCircuitBreaker } from './outbound-circuit-breaker.js';
 import { SendQueue } from './send-queue.js';
 import { mapZcaMessage } from './map-message.js';
-import { type GatewayStatus, type IMessagingGateway, type MessageHandler } from './types.js';
+import {
+  type GatewayStatus,
+  type IMessagingGateway,
+  type MessageHandler,
+  type ZcaFactory,
+  type ZcaLoginResult,
+} from './types.js';
 
 export { mapZcaMessage } from './map-message.js';
+export type { ZcaFactory, ZcaLoginResult } from './types.js';
 
 const log = createLogger('zalo-client');
-
-/** Narrow runtime surface we use from zca-js (avoid tight coupling). */
-export interface ZcaLoginResult {
-  listener: {
-    on: (event: string, cb: (...args: unknown[]) => void) => void;
-    start: () => void;
-    stop?: () => void;
-  };
-  sendMessage: (
-    payload: { msg: string; quote?: unknown },
-    threadId: string,
-    type: number,
-  ) => Promise<unknown>;
-  getContext?: () => unknown;
-}
-
-export interface ZcaFactory {
-  loginWithSession?: (sessionJson: string) => Promise<ZcaLoginResult>;
-  loginQR: (hooks?: {
-    onQRCode?: (qrBase64DataUrl: string) => void | Promise<void>;
-  }) => Promise<ZcaLoginResult>;
-}
 
 export interface ZaloClientDeps {
   statusWriter: SystemStatusWriter;
@@ -205,42 +190,6 @@ export class ZaloMessagingGateway implements IMessagingGateway {
 }
 
 async function createDefaultZcaFactory(): Promise<ZcaFactory> {
-  const mod = (await import('zca-js')) as {
-    Zalo?: new (opts?: unknown) => {
-      loginQR: (opts?: unknown) => Promise<ZcaLoginResult>;
-      login?: (session: unknown) => Promise<ZcaLoginResult>;
-    };
-  };
-  if (!mod.Zalo) {
-    throw new Error('zca-js Zalo export missing');
-  }
-  const zalo = new mod.Zalo({
-    selfListen: false,
-  });
-  return {
-    loginQR: async (hooks) => {
-      // zca-js QR API varies by version — wrap best-effort.
-      const api = await zalo.loginQR({
-        qrPath: undefined,
-        onQRCode: hooks?.onQRCode
-          ? async (qr: unknown) => {
-              const dataUrl =
-                typeof qr === 'string'
-                  ? qr.startsWith('data:')
-                    ? qr
-                    : `data:image/png;base64,${qr}`
-                  : '';
-              if (dataUrl) await hooks.onQRCode?.(dataUrl);
-            }
-          : undefined,
-      } as never);
-      return api;
-    },
-    loginWithSession: async (sessionJson: string) => {
-      if (!zalo.login) {
-        throw new Error('zca-js login(session) not available');
-      }
-      return zalo.login(JSON.parse(sessionJson) as never);
-    },
-  };
+  const { createDefaultZcaFactory: factory } = await import('./zca-sdk-adapter.js');
+  return factory();
 }

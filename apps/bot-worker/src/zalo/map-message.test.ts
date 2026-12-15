@@ -41,4 +41,20 @@ describe('mapZcaMessage', () => {
     expect(mapZcaMessage({})).toBeNull();
     expect(mapZcaMessage({ threadId: 'g', data: {} })).toBeNull();
   });
+
+  it('maps quote.messageId and non-finite timestamp fallback', () => {
+    const mapped = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        messageId: 'm3',
+        content: 'x',
+        senderId: 'u2',
+        timestamp: 'not-a-number',
+        quote: { messageId: 'q2' },
+      },
+    });
+    expect(mapped?.sourceMessageId).toBe('m3');
+    expect(mapped?.quoteMessageId).toBe('q2');
+    expect(mapped?.timestamp).toBeInstanceOf(Date);
+  });
 });

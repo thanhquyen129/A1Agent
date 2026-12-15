@@ -77,9 +77,14 @@ export class MemoryShipmentRepository implements IShipmentRepository {
     withinDays?: number;
   }): Promise<ShipmentDoc[]> {
     const suffix = key.suffix.replace(/\D/g, '');
+    const days = key.withinDays ?? 7;
+    const from = new Date();
+    from.setUTCDate(from.getUTCDate() - days);
+    const fromStr = from.toISOString().slice(0, 10);
     const out: ShipmentDoc[] = [];
     for (const doc of this.shipments.values()) {
       if (doc.groupId !== key.groupId) continue;
+      if (doc.flightDate < fromStr) continue;
       if (doc.awbNumber.replace(/\D/g, '').endsWith(suffix)) {
         out.push(doc);
       }

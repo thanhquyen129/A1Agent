@@ -101,4 +101,31 @@ describe('Daily Budget Circuit Breaker (CR-02)', () => {
     cb.resetForTests();
     expect(cb.getState()).toBe('CLOSED');
   });
+
+  it('zero maxCalls/maxTokens uses 0% ratios without divide-by-zero', () => {
+    const cb = new DailyBudgetCircuitBreaker(0, 0);
+    cb.recordSuccess({ totalTokenCount: 5 });
+    expect(cb.getUsage().calls).toBe(1);
+    expect(cb.getState()).toBe('OPEN');
+  });
+
+  it('CR-02 — Telegram alert at 80% daily budget threshold (once)', async () => {
+    const alerts: string[] = [];
+    setAlertSinkForTests(async (m) => {
+      alerts.push(m);
+    });
+    const cb = new DailyBudgetCircuitBreaker(10, 1000);
+    // 8/10 calls = 80%
+    for (let i = 0; i < 8; i += 1) {
+      cb.recordSuccess({ totalTokenCount: 1 });
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(cb.getState()).toBe('CLOSED');
+    expect(alerts.some((a) => /budget 80%/i.test(a))).toBe(true);
+    const before = alerts.length;
+    cb.recordSuccess({ totalTokenCount: 1 }); // 90% — no second 80% alert
+    await new Promise((r) => setTimeout(r, 20));
+    expect(alerts.filter((a) => /budget 80%/i.test(a)).length).toBe(1);
+    expect(alerts.length).toBe(before);
+  });
 });

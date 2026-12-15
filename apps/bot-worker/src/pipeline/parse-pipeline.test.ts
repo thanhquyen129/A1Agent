@@ -223,7 +223,7 @@ Số kiện bay: 09 kiện= 106kg
       { gemini: createMockGeminiQueue(), findByAwb: () => undefined },
     );
     expect(result.intent).toBe('NEEDS_CHECK');
-    expect(result.shipments[0]?.checkReasons.some((r) => /không tìm thấy AWB/i.test(r))).toBe(true);
+    expect(result.shipments[0]?.checkReasons).toContain('UPDATE_TARGET_AMBIGUOUS_OR_NOT_FOUND');
   });
 
   it('template path + mergeIfNeeded upsert + generic error fallback', async () => {

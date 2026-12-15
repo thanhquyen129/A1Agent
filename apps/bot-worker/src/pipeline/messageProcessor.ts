@@ -1,10 +1,11 @@
 import { type MessageTemplate, type ParseResult } from '@a1agent/shared';
+import { INLINE_DATA_MAX_BYTES, ABSOLUTE_MAX_BYTES } from '../ai/gemini-types.js';
 import { type GeminiQueue } from '../ai/gemini-queue.js';
 import { type MemoryShipmentRepository } from '../db/memory-shipment-repository.js';
 import { buildShipmentDocId } from '../db/doc-id.js';
 import { type IShipmentRepository } from '../db/types.js';
 import { createLogger } from '../ops/logger.js';
-import { type DriveVault } from '../storage/driveVault.js';
+import { type DriveUploadResult, type DriveVault } from '../storage/driveVault.js';
 import { type InboundMessage } from '../zalo/types.js';
 import { SlidingContextWindow } from './context-window.js';
 import { getWorkerMetrics } from './metrics.js';
@@ -37,6 +38,10 @@ export type InboundMessageWithBuffers = InboundMessage & {
 
 export function attachBuffers(msg: InboundMessage, buffers: Buffer[]): InboundMessageWithBuffers {
   return { ...msg, _buffers: buffers };
+}
+
+function isLargeAttachment(byteLength: number): boolean {
+  return byteLength > INLINE_DATA_MAX_BYTES && byteLength <= ABSOLUTE_MAX_BYTES;
 }
 
 /**
@@ -107,8 +112,8 @@ export class MessageProcessor {
     }
 
     const primaryAtt = msg.attachments[0];
-    const injectedBuffer = buffers[0];
-    const mime = primaryAtt?.mimeType;
+    const injectedBuffer = buffers[0] ?? attachmentBuffers[0]?.buffer;
+    const mime = primaryAtt?.mimeType ?? attachmentBuffers[0]?.mimeType;
     const kind = guessAttachmentKind(mime);
 
     const pipelineDeps: PipelineDeps = {
@@ -128,7 +133,6 @@ export class MessageProcessor {
       rawText: combinedText || msg.text,
       messageTimestamp: msg.timestamp,
       quoteMessageId: msg.quoteMessageId,
-      // Only parse attachments that arrived on THIS message (context files upload separately).
       attachmentKind: kind,
       attachmentBuffer: injectedBuffer,
       attachmentMimeType: mime,
@@ -136,7 +140,38 @@ export class MessageProcessor {
       adjacentContext: ctx.textParts.join('\n'),
     };
 
-    const result = await runParsePipeline(incoming, pipelineDeps);
+    const largeSources = attachmentBuffers.filter((a) => isLargeAttachment(a.buffer.byteLength));
+    const provisionalDate = msg.timestamp.toISOString().slice(0, 10);
+
+    // 4MB–20MB: Drive Vault upload runs in parallel with Gemini Files API parse.
+    let parallelDriveResults: DriveUploadResult[] = [];
+    let result: ParseResult;
+    if (largeSources.length > 0) {
+      log.info(
+        { count: largeSources.length, bytes: largeSources.map((a) => a.buffer.byteLength) },
+        'parallel_drive_and_gemini_files_api',
+      );
+      const drivePromise = Promise.all(
+        largeSources.map((a) =>
+          this.deps.drive.uploadAttachment({
+            buffer: a.buffer,
+            mimeType: a.mimeType,
+            flightDate: provisionalDate,
+            awbNumber: 'PENDING',
+            groupName: msg.groupName ?? msg.groupId,
+            originalFileName: a.fileName,
+          }),
+        ),
+      );
+      const [uploads, parsed] = await Promise.all([
+        drivePromise,
+        runParsePipeline(incoming, pipelineDeps),
+      ]);
+      parallelDriveResults = uploads;
+      result = parsed;
+    } else {
+      result = await runParsePipeline(incoming, pipelineDeps);
+    }
 
     if (result.parserSource === 'regex' || result.parserSource === 'template') {
       metrics.inc('regex_parse_hit_total');
@@ -150,10 +185,23 @@ export class MessageProcessor {
     for (const shipment of result.shipments) {
       const attachmentUrls: string[] = [];
 
+      for (const upload of parallelDriveResults) {
+        if (upload.ok && upload.webViewLink) {
+          attachmentUrls.push(upload.webViewLink);
+          shipment.attachmentUrl = upload.webViewLink;
+        } else if (!upload.ok) {
+          metrics.inc('drive_upload_fail_total');
+          shipment.status = 'NEEDS_CHECK';
+          shipment.checkReasons = [...new Set([...shipment.checkReasons, ...upload.errorCodes])];
+        }
+      }
+
       // Re-read sliding window so caption messages pick up prior image buffers.
       const linked = this.window.buildAdjacentContext(msg.groupId, msg.senderId);
       const uploadSources = [...attachmentBuffers, ...linked.attachments].filter(
-        (a, idx, arr) => arr.findIndex((b) => b.buffer.equals(a.buffer)) === idx,
+        (a, idx, arr) =>
+          !isLargeAttachment(a.buffer.byteLength) &&
+          arr.findIndex((b) => b.buffer.equals(a.buffer)) === idx,
       );
 
       for (const a of uploadSources) {
@@ -176,15 +224,6 @@ export class MessageProcessor {
       }
 
       if (result.intent === 'UPDATE_SHIPMENT' || result.intent === 'CANCEL_SHIPMENT') {
-        const docId = buildShipmentDocId({
-          groupId: shipment.groupId,
-          awbNumber: shipment.awbNumber.startsWith('NEEDS_CHECK-')
-            ? shipment.awbNumber
-            : shipment.awbNumber,
-          flightDate: shipment.flightDate,
-          sourceMessageId: shipment.sourceMessageId,
-        });
-        // Prefer stable business key for UPDATE/CANCEL of real AWBs
         const existing =
           (await this.deps.repo.findByDocKey({
             groupId: shipment.groupId,
@@ -196,7 +235,36 @@ export class MessageProcessor {
             ? await this.deps.repo.findBySourceMessageId(msg.quoteMessageId)
             : null);
 
-        if (!existing && shipment.status === 'NEEDS_CHECK') {
+        let resolved = existing;
+        if (!resolved && !msg.quoteMessageId) {
+          const digits = shipment.awbNumber.replace(/\D/g, '');
+          const suffix = digits.length >= 4 ? digits.slice(-4) : digits;
+          if (suffix) {
+            const matches = await this.deps.repo.findByAwbSuffix({
+              groupId: shipment.groupId,
+              suffix,
+              withinDays: 7,
+            });
+            if (matches.length === 1) {
+              resolved = matches[0] ?? null;
+            } else {
+              await this.deps.repo.saveNeedsCheck({
+                shipment,
+                groupName: msg.groupName ?? msg.groupId,
+                senderId: msg.senderId,
+                senderName: msg.senderName,
+                rawMessage: msg.text,
+                attachmentUrls,
+                reasons: ['UPDATE_TARGET_AMBIGUOUS_OR_NOT_FOUND'],
+              });
+              written += 1;
+              metrics.inc('shipments_written_total');
+              continue;
+            }
+          }
+        }
+
+        if (!resolved && shipment.status === 'NEEDS_CHECK') {
           await this.deps.repo.saveNeedsCheck({
             shipment,
             groupName: msg.groupName ?? msg.groupId,
@@ -213,9 +281,9 @@ export class MessageProcessor {
           continue;
         }
 
-        if (existing) {
+        if (resolved) {
           await this.deps.repo.updateShipment({
-            docId: existing.docId,
+            docId: resolved.docId,
             next: shipment,
             modifiedBy: msg.senderId,
             action: result.intent === 'CANCEL_SHIPMENT' ? 'CANCEL' : 'UPDATE',
@@ -226,8 +294,28 @@ export class MessageProcessor {
           continue;
         }
 
-        // Fallback: treat as upsert
+        const docId = buildShipmentDocId({
+          groupId: shipment.groupId,
+          awbNumber: shipment.awbNumber,
+          flightDate: shipment.flightDate,
+          sourceMessageId: shipment.sourceMessageId,
+        });
         log.warn({ docId, intent: result.intent }, 'update_target_missing_upsert_fallback');
+      }
+
+      if (shipment.status === 'NEEDS_CHECK') {
+        await this.deps.repo.saveNeedsCheck({
+          shipment,
+          groupName: msg.groupName ?? msg.groupId,
+          senderId: msg.senderId,
+          senderName: msg.senderName,
+          rawMessage: msg.text,
+          attachmentUrls,
+          reasons: shipment.checkReasons,
+        });
+        written += 1;
+        metrics.inc('shipments_written_total');
+        continue;
       }
 
       const upserted = await this.deps.repo.createOrUpdateShipment({

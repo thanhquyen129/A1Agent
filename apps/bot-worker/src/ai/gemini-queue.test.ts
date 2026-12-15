@@ -62,6 +62,18 @@ describe('gemini queue', () => {
     vi.restoreAllMocks();
   });
 
+  it('rethrows DailyBudgetExceededError without retry', async () => {
+    const { DailyBudgetExceededError } = await import('./circuit-breaker.js');
+    const budgetQ = createGeminiQueue(
+      createMockGeminiClient({
+        parseFreeText: async () => {
+          throw new DailyBudgetExceededError('budget');
+        },
+      }),
+    );
+    await expect(budgetQ.parseFreeText('b')).rejects.toBeInstanceOf(DailyBudgetExceededError);
+  });
+
   it('delegates mapExcelColumns / parseVision / suggestTemplateFromSample', async () => {
     const queue = createGeminiQueue(createMockGeminiClient({}));
 

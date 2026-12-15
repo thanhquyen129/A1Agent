@@ -218,7 +218,7 @@ export async function runParsePipeline(
             groupId: msg.groupId,
             sourceMessageId: msg.sourceMessageId,
             rawText: msg.rawText,
-            reason: 'Hủy đơn nhưng không khớp AWB trong hệ thống',
+            reason: 'UPDATE_TARGET_AMBIGUOUS_OR_NOT_FOUND',
             messageTimestamp: msg.messageTimestamp,
           }),
         );
@@ -245,7 +245,7 @@ export async function runParsePipeline(
             groupId: msg.groupId,
             sourceMessageId: msg.sourceMessageId,
             rawText: msg.rawText,
-            reason: 'Sửa đơn nhưng không tìm thấy AWB gốc',
+            reason: 'UPDATE_TARGET_AMBIGUOUS_OR_NOT_FOUND',
             messageTimestamp: msg.messageTimestamp,
           }),
         );

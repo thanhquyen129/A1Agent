@@ -1,5 +1,27 @@
 export type GatewayStatus = 'OFFLINE' | 'AWAITING_QR' | 'ONLINE' | 'CIRCUIT_OPEN' | 'DISCONNECTING';
 
+/** Narrow runtime surface used from zca-js (injectable). */
+export interface ZcaLoginResult {
+  listener: {
+    on: (event: string, cb: (...args: unknown[]) => void) => void;
+    start: () => void;
+    stop?: () => void;
+  };
+  sendMessage: (
+    payload: { msg: string; quote?: unknown },
+    threadId: string,
+    type: number,
+  ) => Promise<unknown>;
+  getContext?: () => unknown;
+}
+
+export interface ZcaFactory {
+  loginWithSession?: (sessionJson: string) => Promise<ZcaLoginResult>;
+  loginQR: (hooks?: {
+    onQRCode?: (qrBase64DataUrl: string) => void | Promise<void>;
+  }) => Promise<ZcaLoginResult>;
+}
+
 export interface InboundAttachment {
   mediaUrl: string;
   mimeType: string;

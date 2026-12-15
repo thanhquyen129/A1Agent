@@ -1,14 +1,14 @@
-import { type Firestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { ShipmentRecordSchema, type ShipmentRecord } from '@a1agent/shared';
 import { upsertByAwb } from '../domain/shipment-revision.js';
 import { createLogger } from '../ops/logger.js';
 import { buildShipmentDocId } from './doc-id.js';
+import { type IFirestoreAdapter } from './firestore-adapter.js';
 import { type IShipmentRepository, type ShipmentDoc, type UpsertShipmentInput } from './types.js';
 
 const log = createLogger('shipment-repository');
 
-function ttlSevenDaysFrom(now = new Date()): Date {
-  return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+function ttlSevenDaysFrom(now = new Date()): string {
+  return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
 }
 
 function toShipmentDoc(data: Record<string, unknown>, docId: string): ShipmentDoc {
@@ -34,26 +34,23 @@ function toShipmentDoc(data: Record<string, unknown>, docId: string): ShipmentDo
 }
 
 /**
- * Firestore-backed idempotent shipment repository (Admin SDK).
+ * Idempotent shipment repository — DI via IFirestoreAdapter (Admin or Memory).
  */
 export class FirestoreShipmentRepository implements IShipmentRepository {
-  constructor(private readonly db: Firestore) {}
+  constructor(private readonly db: IFirestoreAdapter) {}
 
   async hasProcessed(sourceMessageId: string): Promise<boolean> {
-    const snap = await this.db.collection('processed_messages').doc(sourceMessageId).get();
+    const snap = await this.db.getDoc('processed_messages', sourceMessageId);
     return snap.exists;
   }
 
   async markProcessed(sourceMessageId: string): Promise<void> {
     const now = new Date();
-    await this.db
-      .collection('processed_messages')
-      .doc(sourceMessageId)
-      .set({
-        sourceMessageId,
-        processedAt: Timestamp.fromDate(now),
-        ttl: Timestamp.fromDate(ttlSevenDaysFrom(now)),
-      });
+    await this.db.setDoc('processed_messages', sourceMessageId, {
+      sourceMessageId,
+      processedAt: now.toISOString(),
+      ttl: ttlSevenDaysFrom(now),
+    });
   }
 
   async findByDocKey(key: {
@@ -63,20 +60,20 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
     sourceMessageId: string;
   }): Promise<ShipmentDoc | null> {
     const id = buildShipmentDocId(key);
-    const snap = await this.db.collection('shipments').doc(id).get();
+    const snap = await this.db.getDoc('shipments', id);
     if (!snap.exists) return null;
     return toShipmentDoc((snap.data() ?? {}) as Record<string, unknown>, snap.id);
   }
 
   async findBySourceMessageId(sourceMessageId: string): Promise<ShipmentDoc | null> {
-    const snap = await this.db
-      .collection('shipments')
-      .where('sourceMessageId', '==', sourceMessageId)
-      .limit(1)
-      .get();
-    const doc = snap.docs[0];
+    const snaps = await this.db.query(
+      'shipments',
+      [{ field: 'sourceMessageId', op: '==', value: sourceMessageId }],
+      1,
+    );
+    const doc = snaps[0];
     if (!doc) return null;
-    return toShipmentDoc(doc.data() as Record<string, unknown>, doc.id);
+    return toShipmentDoc((doc.data() ?? {}) as Record<string, unknown>, doc.id);
   }
 
   async findByAwbSuffix(key: {
@@ -88,15 +85,17 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
     const from = new Date();
     from.setUTCDate(from.getUTCDate() - days);
     const fromStr = from.toISOString().slice(0, 10);
-    const snap = await this.db
-      .collection('shipments')
-      .where('groupId', '==', key.groupId)
-      .where('flightDate', '>=', fromStr)
-      .limit(500)
-      .get();
+    const snaps = await this.db.query(
+      'shipments',
+      [
+        { field: 'groupId', op: '==', value: key.groupId },
+        { field: 'flightDate', op: '>=', value: fromStr },
+      ],
+      500,
+    );
     const suffix = key.suffix.replace(/\D/g, '');
-    return snap.docs
-      .map((d) => toShipmentDoc(d.data(), d.id))
+    return snaps
+      .map((d) => toShipmentDoc((d.data() ?? {}) as Record<string, unknown>, d.id))
       .filter((d) => d.awbNumber.replace(/\D/g, '').endsWith(suffix));
   }
 
@@ -114,11 +113,9 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
     });
 
     return this.db.runTransaction(async (tx) => {
-      const processedRef = this.db.collection('processed_messages').doc(sourceMessageId);
-      const processedSnap = await tx.get(processedRef);
+      const processedSnap = await tx.get('processed_messages', sourceMessageId);
       if (processedSnap.exists) {
-        const existingRef = this.db.collection('shipments').doc(docId);
-        const existingSnap = await tx.get(existingRef);
+        const existingSnap = await tx.get('shipments', docId);
         if (existingSnap.exists) {
           return {
             doc: toShipmentDoc((existingSnap.data() ?? {}) as Record<string, unknown>, docId),
@@ -142,8 +139,7 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
         };
       }
 
-      const shipmentRef = this.db.collection('shipments').doc(docId);
-      const existingSnap = await tx.get(shipmentRef);
+      const existingSnap = await tx.get('shipments', docId);
       const existing = existingSnap.exists
         ? toShipmentDoc((existingSnap.data() ?? {}) as Record<string, unknown>, docId)
         : undefined;
@@ -187,17 +183,11 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
         createdAt: existing?.createdAt ?? now.toISOString(),
       };
 
-      tx.set(shipmentRef, {
-        ...doc,
-        createdAt: existing?.createdAt
-          ? Timestamp.fromDate(new Date(existing.createdAt))
-          : FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      tx.set(processedRef, {
+      tx.set('shipments', docId, { ...doc });
+      tx.set('processed_messages', sourceMessageId, {
         sourceMessageId,
-        processedAt: FieldValue.serverTimestamp(),
-        ttl: Timestamp.fromDate(ttlSevenDaysFrom(now)),
+        processedAt: now.toISOString(),
+        ttl: ttlSevenDaysFrom(now),
       });
 
       return { doc, created, skippedDuplicateMessage: false };
@@ -213,8 +203,7 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
     checkReason?: string;
   }): Promise<ShipmentDoc> {
     return this.db.runTransaction(async (tx) => {
-      const ref = this.db.collection('shipments').doc(params.docId);
-      const snap = await tx.get(ref);
+      const snap = await tx.get('shipments', params.docId);
       if (!snap.exists) {
         throw new Error(`Shipment not found: ${params.docId}`);
       }
@@ -241,14 +230,11 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
         ],
         updatedAt: now.toISOString(),
       };
-      tx.set(ref, {
-        ...doc,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      tx.set(this.db.collection('processed_messages').doc(params.next.sourceMessageId), {
+      tx.set('shipments', params.docId, { ...doc });
+      tx.set('processed_messages', params.next.sourceMessageId, {
         sourceMessageId: params.next.sourceMessageId,
-        processedAt: FieldValue.serverTimestamp(),
-        ttl: Timestamp.fromDate(ttlSevenDaysFrom(now)),
+        processedAt: now.toISOString(),
+        ttl: ttlSevenDaysFrom(now),
       });
       return doc;
     });
@@ -288,15 +274,11 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
       updatedAt: now.toISOString(),
     };
     await this.db.runTransaction(async (tx) => {
-      tx.set(this.db.collection('shipments').doc(docId), {
-        ...doc,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      tx.set(this.db.collection('processed_messages').doc(shipment.sourceMessageId), {
+      tx.set('shipments', docId, { ...doc });
+      tx.set('processed_messages', shipment.sourceMessageId, {
         sourceMessageId: shipment.sourceMessageId,
-        processedAt: FieldValue.serverTimestamp(),
-        ttl: Timestamp.fromDate(ttlSevenDaysFrom(now)),
+        processedAt: now.toISOString(),
+        ttl: ttlSevenDaysFrom(now),
       });
     });
     log.warn({ docId, reasons: input.reasons }, 'shipment_saved_needs_check');

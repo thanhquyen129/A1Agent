@@ -74,5 +74,8 @@ assertGate('pipeline/', aggregate(bot, ['/src/pipeline/']), 85, 85);
 assertGate('ai/', aggregate(bot, ['/src/ai/']), 85, 85);
 assertGate('db/', aggregate(bot, ['/src/db/']), 85, 85);
 assertGate('security/', aggregate(bot, ['/src/security/']), 85, 85);
+assertGate('storage/', aggregate(bot, ['/src/storage/']), 85, 85);
+assertGate('zalo/', aggregate(bot, ['/src/zalo/']), 85, 85);
+assertGate('ops/', aggregate(bot, ['/src/ops/']), 85, 85);
 
 console.log('All coverage gates PASS');

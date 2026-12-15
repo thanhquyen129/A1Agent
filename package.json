@@ -17,6 +17,7 @@
     "audit:high": "pnpm audit --audit-level=high",
     "secret:scan": "node scripts/secret-scan.mjs",
     "deps:check": "node scripts/deps-check.mjs",
+    "firestore:rules-check": "node scripts/firestore-rules-check.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

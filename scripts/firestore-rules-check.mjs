@@ -1,0 +1,73 @@
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const rulesPath = resolve('firestore.rules');
+const indexesPath = resolve('firestore.indexes.json');
+
+function fail(msg) {
+  console.error(`FIRESTORE_RULES_CHECK FAIL — ${msg}`);
+  process.exit(1);
+}
+
+if (!existsSync(rulesPath)) fail('firestore.rules missing');
+if (!existsSync(indexesPath)) fail('firestore.indexes.json missing');
+
+const rules = readFileSync(rulesPath, 'utf8');
+const indexesRaw = readFileSync(indexesPath, 'utf8');
+
+// Syntax / deny-all baseline
+if (!rules.includes("rules_version = '2'")) fail('missing rules_version = 2');
+if (!/match\s+\/\{document=\*\*\}\s*\{\s*allow\s+read,\s*write:\s*if\s+false;/.test(rules)) {
+  fail('default deny match /{document=**} allow read, write: if false missing');
+}
+if (/allow\s+read,\s*write:\s*if\s+true/.test(rules)) {
+  fail('forbidden open rule: allow read, write: if true');
+}
+
+// Bot-only collections — client write locked
+for (const col of ['system_status', 'processed_messages', 'audit_logs']) {
+  const block = rules.match(new RegExp(`match /${col}/\\{[^}]+\\}[\\s\\S]*?\\n\\s*\\}`));
+  if (!block) fail(`missing match block for ${col}`);
+  if (!/allow write:\s*if false/.test(block[0]) && !/allow read, write:\s*if false/.test(block[0])) {
+    fail(`${col} must deny client writes (allow write: if false)`);
+  }
+}
+
+// CR-01 message_templates — staff read, admin write + schema keys
+const tmpl = rules.match(/match \/message_templates\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+if (!tmpl) fail('missing message_templates rules');
+if (!/allow read:\s*if isStaff\(\)/.test(tmpl[0])) fail('message_templates read must be isStaff()');
+if (!/allow create, update:\s*if isAdmin\(\)/.test(tmpl[0])) {
+  fail('message_templates create/update must require isAdmin()');
+}
+for (const key of ['id', 'name', 'sampleMessage', 'fieldAliases', 'enabled', 'priority']) {
+  if (!tmpl[0].includes(`'${key}'`)) fail(`message_templates schema missing key ${key}`);
+}
+
+// Indexes JSON parse + required composite shapes
+let indexes;
+try {
+  indexes = JSON.parse(indexesRaw);
+} catch (err) {
+  fail(`firestore.indexes.json invalid JSON: ${err}`);
+}
+if (!Array.isArray(indexes.indexes) || indexes.indexes.length < 1) {
+  fail('firestore.indexes.json must declare at least one composite index');
+}
+const hasGroupFlightAwb = indexes.indexes.some(
+  (idx) =>
+    idx.collectionGroup === 'shipments' &&
+    JSON.stringify(idx.fields?.map((f) => f.fieldPath)) ===
+      JSON.stringify(['groupId', 'flightDate', 'awbNumber']),
+);
+if (!hasGroupFlightAwb) {
+  fail('missing shipments composite index groupId+flightDate+awbNumber');
+}
+
+console.log('FIRESTORE_RULES_CHECK PASS');
+console.log('- default deny: OK');
+console.log('- no allow read, write: if true: OK');
+console.log('- system_status / processed_messages / audit_logs client write locked: OK');
+console.log('- message_templates CR-01 admin+schema: OK');
+console.log(`- indexes composites: ${indexes.indexes.length}`);
+process.exit(0);

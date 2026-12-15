@@ -1,0 +1,24 @@
+
+> a1agent@0.1.0 build F:\code\A1Agent
+> pnpm --filter @a1agent/shared build && pnpm -r --if-present run build
+
+
+> @a1agent/shared@0.1.0 build F:\code\A1Agent\packages\shared
+> tsc -p tsconfig.json
+
+Scope: 3 of 4 workspace projects
+packages/shared build$ tsc -p tsconfig.json
+packages/shared build: Done
+apps/bot-worker build$ tsc -p tsconfig.json
+apps/web-portal build$ tsc -p tsconfig.json && vite build
+apps/web-portal build: vite v6.4.6 building for production...
+apps/web-portal build: transforming...
+apps/web-portal build: ✓ 26 modules transformed.
+apps/web-portal build: rendering chunks...
+apps/web-portal build: computing gzip size...
+apps/web-portal build: dist/index.html                  0.34 kB │ gzip:  0.25 kB
+apps/web-portal build: dist/assets/index-BQMXBjqM.js  143.83 kB │ gzip: 46.23 kB
+apps/web-portal build: ✓ built in 728ms
+apps/web-portal build: Done
+apps/bot-worker build: Done
+EXIT_CODE=0
