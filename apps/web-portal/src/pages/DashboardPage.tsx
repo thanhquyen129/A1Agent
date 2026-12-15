@@ -1,10 +1,4 @@
-import {
-  exportConsolidatedWorkbook,
-  exportGroupWorkbook,
-  workbookBufferToBlob,
-  type ExcelShipmentRow,
-  type ShipmentRecord,
-} from '@a1agent/shared';
+import type { ShipmentRecord } from '@a1agent/shared';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { EditShipmentModal } from '../components/EditShipmentModal.js';
@@ -15,6 +9,7 @@ import { ShipmentsTable } from '../components/ShipmentsTable.js';
 import { dateRangeLabel, resolvePresetRange, todayIsoInHcm } from '../lib/dates.js';
 import { awbMatchesSearch } from '../lib/format.js';
 import { type PortalUser } from '../services/authService.js';
+import { downloadConsolidated, downloadSplitByGroup } from '../services/excelDownload.js';
 import {
   computeKpiTotals,
   listMonitoredGroups,
@@ -23,6 +18,7 @@ import {
   updateShipment,
   type ShipmentUpdateInput,
 } from '../services/shipmentService.js';
+
 interface DashboardPageProps {
   user: PortalUser;
   onOpenAdmin?: () => void;
@@ -62,7 +58,9 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
   const filtered = useMemo(() => {
     return rows.filter((r) => {
       if (filter.groupId && r.groupId !== filter.groupId) return false;
-      if (filter.needsCheckOnly && r.status !== 'NEEDS_CHECK') return false;
+      if (filter.needsCheckOnly && r.status !== 'NEEDS_CHECK' && r.status !== 'UPDATED') {
+        return false;
+      }
       if (!awbMatchesSearch(r.awbNumber, filter.awbQuery)) return false;
       return true;
     });
@@ -78,7 +76,7 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
     await updateShipment(editRow, { ...input, actorEmail: user.email });
   };
 
-  const downloadBlob = (blob: Blob, filename: string) => {
+  const triggerDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -86,12 +84,6 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const toExcelRows = (list: ShipmentRecord[]): ExcelShipmentRow[] =>
-    list.map((r) => ({
-      ...r,
-      groupName: groupNameFor(r.groupId),
-    }));
 
   const exportByGroup = async () => {
     setExcelBusy(true);
@@ -107,16 +99,17 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
         setExcelError('Không có dữ liệu để xuất Excel.');
         return;
       }
-      const label = dateRangeLabel(filter.dateRange);
-      for (const [groupId, groupRows] of byGroup) {
-        const gname = groupNameFor(groupId);
-        const { buffer, filename } = await exportGroupWorkbook(toExcelRows(groupRows), {
-          groupName: gname,
-          dateLabel: label,
-          filenameDateIso: filter.dateRange.end,
-          sheetName: gname.slice(0, 31),
-        });
-        downloadBlob(workbookBufferToBlob(buffer), filename);
+      const files = await downloadSplitByGroup({
+        groups: [...byGroup.entries()].map(([groupId, groupRows]) => ({
+          groupId,
+          groupName: groupNameFor(groupId),
+          shipments: groupRows,
+        })),
+        dateLabel: dateRangeLabel(filter.dateRange),
+        filenameDateIso: filter.dateRange.end,
+      });
+      for (const f of files) {
+        triggerDownload(f.blob, f.filename);
       }
     } catch (err) {
       console.error('[excel-group]', err);
@@ -140,17 +133,20 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
         bucket.push(row);
         byGroup.set(row.groupId, bucket);
       }
-      const consolidatedGroups = [...byGroup.entries()].map(([groupId, groupRows]) => ({
-        groupId,
-        groupName: groupNameFor(groupId),
-        shipments: toExcelRows(groupRows),
-      }));
-      const { buffer, filename } = await exportConsolidatedWorkbook({
+      const file = await downloadConsolidated({
+        groups: [...byGroup.entries()].map(([groupId, groupRows]) => ({
+          groupId,
+          groupName: groupNameFor(groupId),
+          shipments: groupRows,
+        })),
         dateLabel: dateRangeLabel(filter.dateRange),
         filenameDateIso: filter.dateRange.end,
-        groups: consolidatedGroups,
       });
-      downloadBlob(workbookBufferToBlob(buffer), filename);
+      if (!file) {
+        setExcelError('Không có dữ liệu để xuất Excel.');
+        return;
+      }
+      triggerDownload(file.blob, file.filename);
     } catch (err) {
       console.error('[excel-consolidated]', err);
       setExcelError('Xuất Excel gộp thất bại.');

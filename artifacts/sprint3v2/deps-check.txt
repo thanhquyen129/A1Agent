@@ -1,0 +1,11 @@
+
+> a1agent@0.1.0 deps:check F:\code\A1Agent
+> node scripts/deps-check.mjs
+
+a1agent: 0 runtime deps
+@a1agent/shared: 2 runtime deps
+@a1agent/bot-worker: 12 runtime deps
+@a1agent/web-portal: 8 runtime deps
+DEPS CHECK PASS — dependency manifests look sane (full knip deferred to Sprint 4 CI)
+
+EXIT_CODE=0

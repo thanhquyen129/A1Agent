@@ -18,8 +18,11 @@ export default defineConfig({
         'src/services/shipmentService.ts',
         'src/services/auditService.ts',
         'src/services/demoStore.ts',
+        'src/services/firebase.ts',
+        'src/services/excelDownload.ts',
         'src/components/FilterBar.tsx',
         'src/pages/LoginPage.tsx',
+        'src/pages/ConfigErrorPage.tsx',
       ],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/main.tsx'],
       thresholds: {

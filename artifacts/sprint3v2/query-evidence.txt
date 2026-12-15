@@ -1,0 +1,19 @@
+﻿# Grep evidence — apps/web-portal/src shipment queries (Sprint 3 P1.3)
+
+## Search 1: unfiltered onSnapshot(collection(..., 'shipments'))
+Command: rg -n "onSnapshot\\s*\\(\\s*collection\\s*\\([^)]*shipments" apps/web-portal/src
+Result: (no matches) — PASS
+
+## Search 2: shipment query construction + limit
+Command: rg -n "collection\\(.*shipments|where\\('flightDate'|limit\\(500\\)|onSnapshot" apps/web-portal/src --glob "*.{ts,tsx}"
+
+apps/web-portal/src\services\shipmentService.ts:17:  onSnapshot,
+apps/web-portal/src\services\shipmentService.ts:118:    collection(db, 'shipments'),
+apps/web-portal/src\services\shipmentService.ts:119:    where('flightDate', '>=', start),
+apps/web-portal/src\services\shipmentService.ts:120:    where('flightDate', '<=', end),
+apps/web-portal/src\services\shipmentService.ts:122:    limit(500),
+apps/web-portal/src\services\shipmentService.ts:125:  return onSnapshot(
+apps/web-portal/src\services\shipmentService.ts:234:  return onSnapshot(
+
+NOTE: onSnapshot at shipmentService.ts:234 is doc(system_status/zalo_bot), NOT shipments.
+

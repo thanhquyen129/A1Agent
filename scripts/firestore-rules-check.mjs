@@ -58,6 +58,15 @@ if (!/function isValidAuditLog\(\)/.test(rules)) {
 for (const key of ['id', 'actorEmail', 'action', 'entityType', 'entityId', 'at']) {
   if (!rules.includes(`'${key}'`)) fail(`audit_logs schema missing key ${key}`);
 }
+if (!/actorEmail\s*==\s*request\.auth\.token\.email/.test(rules)) {
+  fail('isValidAuditLog() must require actorEmail == request.auth.token.email');
+}
+if (!/320/.test(rules) || !/2000/.test(rules)) {
+  fail('isValidAuditLog() must size-cap text fields (actorEmail<=320, note<=2000)');
+}
+if (!rules.includes("'shipment'") || !rules.includes("'message_template'")) {
+  fail('isValidAuditLog() must constrain entityType enum');
+}
 
 // CR-01 message_templates — staff read, admin write + schema keys
 const tmpl = rules.match(/match \/message_templates\/\{[^}]+\}[\s\S]*?\n\s*\}/);

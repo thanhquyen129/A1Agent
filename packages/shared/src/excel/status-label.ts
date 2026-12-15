@@ -1,4 +1,4 @@
-import { type ShipmentStatus } from '../schemas/enums.js';
+import type { ShipmentStatus } from '../schemas/enums.js';
 
 /** Vietnamese Excel/UI label for shipment status (SUMIF excludes ĐÃ HỦY). */
 export function statusToViLabel(status: ShipmentStatus): string {

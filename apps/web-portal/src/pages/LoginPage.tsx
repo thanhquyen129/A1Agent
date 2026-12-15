@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { isFirebaseConfigured } from '../services/firebase.js';
+import { isDemoModeActive } from '../services/firebase.js';
 import { signInWithGoogle, type PortalUser } from '../services/authService.js';
 
 interface LoginPageProps {
@@ -40,9 +40,10 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
           Dành cho đội điều phối &amp; kế toán LSS Logistics
         </p>
 
-        {!isFirebaseConfigured() ? (
+        {isDemoModeActive() ? (
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            Đang chạy chế độ demo (không cần Google). Nhấn đăng nhập để vào với tài khoản mẫu.
+            Đang chạy chế độ demo (chỉ DEV hoặc khi bật VITE_ALLOW_DEMO_MODE). Nhấn đăng nhập để vào
+            với tài khoản mẫu.
           </p>
         ) : null}
 

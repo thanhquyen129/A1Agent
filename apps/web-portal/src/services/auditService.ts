@@ -1,7 +1,7 @@
 import { AuditLogSchema, type AuditLog } from '@a1agent/shared';
 import { collection, doc, setDoc } from 'firebase/firestore';
 
-import { getFirestoreDb, isFirebaseConfigured } from './firebase.js';
+import { getFirestoreDb, isDemoModeActive, isFirebaseConfigured } from './firebase.js';
 
 export interface WriteAuditInput {
   actorEmail: string;
@@ -28,10 +28,13 @@ export async function writeAuditLog(input: WriteAuditInput): Promise<void> {
     ...(input.note ? { note: input.note } : {}),
   });
 
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     // Demo mode: audit payload validated locally; no remote write.
     void payload;
     return;
+  }
+  if (!isFirebaseConfigured()) {
+    throw new Error('Thiếu cấu hình Firebase — không ghi được nhật ký kiểm toán.');
   }
 
   const db = getFirestoreDb();

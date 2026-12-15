@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react';
 
-import { signOutPortal, watchAuth, type PortalUser } from './services/authService.js';
+import { ConfigErrorPage } from './pages/ConfigErrorPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { AdminBotPage } from './pages/AdminBotPage.js';
-import { isFirebaseConfigured } from './services/firebase.js';
+import { signOutPortal, watchAuth, type PortalUser } from './services/authService.js';
+import {
+  getFirebaseConfigState,
+  isDemoModeActive,
+  isFirebaseMisconfigured,
+} from './services/firebase.js';
 
 type View = 'dashboard' | 'admin';
 
 export function App() {
+  const config = getFirebaseConfigState();
   const [user, setUser] = useState<PortalUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [view, setView] = useState<View>('dashboard');
 
   useEffect(() => {
+    if (isFirebaseMisconfigured()) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = watchAuth(
       (u) => {
         setUser(u);
@@ -24,6 +34,10 @@ export function App() {
     );
     return unsub;
   }, []);
+
+  if (config.kind === 'misconfigured') {
+    return <ConfigErrorPage reason={config.reason} />;
+  }
 
   if (!authReady) {
     return (
@@ -49,7 +63,7 @@ export function App() {
       <nav className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
         <p className="text-sm font-semibold text-slate-800">
           A1 Logistics Platform × LSS Logistics
-          {!isFirebaseConfigured() ? <span className="ml-2 text-amber-700">(Demo)</span> : null}
+          {isDemoModeActive() ? <span className="ml-2 text-amber-700">(Demo)</span> : null}
         </p>
         <div className="flex items-center gap-3">
           {banner ? <span className="text-sm text-rose-700">{banner}</span> : null}

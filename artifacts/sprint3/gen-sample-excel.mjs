@@ -67,5 +67,8 @@ const result = await exportGroupWorkbook(rows, {
   dateLabel: '11/12/2026',
   filenameDateIso: '2026-12-11',
 });
-writeFileSync(new URL('./LSS_Netpost_11-12-2026.xlsx', import.meta.url), Buffer.from(result.buffer));
+writeFileSync(
+  new URL('./LSS_Netpost_11-12-2026.xlsx', import.meta.url),
+  Buffer.from(result.buffer),
+);
 console.log('Wrote', result.filename, result.buffer.byteLength, 'bytes');

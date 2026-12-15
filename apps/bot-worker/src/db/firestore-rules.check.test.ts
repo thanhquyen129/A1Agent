@@ -52,6 +52,11 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
     for (const key of ['id', 'actorEmail', 'action', 'entityType', 'entityId', 'at']) {
       expect(rules).toContain(`'${key}'`);
     }
+    expect(rules).toMatch(/actorEmail\s*==\s*request\.auth\.token\.email/);
+    expect(rules).toMatch(/320/);
+    expect(rules).toMatch(/2000/);
+    expect(rules).toContain("'shipment'");
+    expect(rules).toContain("'message_template'");
   });
 
   it('CR-01 message_templates: staff read, admin write + schema keys', () => {

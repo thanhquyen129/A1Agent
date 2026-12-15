@@ -33,7 +33,7 @@ import {
   demoSystemStatus,
   demoTemplates,
 } from './demoStore.js';
-import { getFirestoreDb, isFirebaseConfigured } from './firebase.js';
+import { getFirestoreDb, isDemoModeActive, isFirebaseConfigured } from './firebase.js';
 
 const demoShipmentListeners = new Set<() => void>();
 
@@ -97,7 +97,7 @@ export function subscribeShipmentsInRange(
   onRows: (rows: ShipmentRecord[]) => void,
   onError: (message: string) => void,
 ): Unsubscribe {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const emit = () => {
       const rows = demoShipments.filter((s) => s.flightDate >= start && s.flightDate <= end);
       onRows(rows);
@@ -107,6 +107,10 @@ export function subscribeShipmentsInRange(
     return () => {
       demoShipmentListeners.delete(emit);
     };
+  }
+  if (!isFirebaseConfigured()) {
+    onError('Thiếu cấu hình Firebase — không tải được bảng kê.');
+    return () => undefined;
   }
 
   const db = getFirestoreDb();
@@ -162,7 +166,7 @@ export async function updateShipment(
     updatedAt: now,
   };
 
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const idx = demoShipments.findIndex((s) => s.id === shipment.id);
     if (idx >= 0) {
       demoShipments[idx] = updated;
@@ -201,7 +205,7 @@ export async function updateShipment(
 }
 
 export async function listMonitoredGroups(): Promise<MonitoredGroup[]> {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     return [...demoGroups];
   }
   const db = getFirestoreDb();
@@ -222,7 +226,7 @@ export function subscribeSystemStatus(
   onStatus: (status: SystemStatus) => void,
   onError: (message: string) => void,
 ): Unsubscribe {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     onStatus(demoSystemStatus);
     return () => undefined;
   }
@@ -250,7 +254,7 @@ export function subscribeSystemStatus(
 }
 
 export async function listMessageTemplates(): Promise<MessageTemplate[]> {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     return [...demoTemplates];
   }
   const db = getFirestoreDb();
@@ -268,7 +272,7 @@ export async function saveMessageTemplate(
   actorEmail: string,
   action: 'create' | 'update' | 'duplicate' | 'toggle',
 ): Promise<void> {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const idx = demoTemplates.findIndex((t) => t.id === template.id);
     if (idx >= 0) {
       demoTemplates[idx] = template;
@@ -293,7 +297,7 @@ export async function upsertMonitoredGroup(
   group: MonitoredGroup,
   actorEmail: string,
 ): Promise<void> {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const idx = demoGroups.findIndex((g) => g.groupId === group.groupId);
     if (idx >= 0) demoGroups[idx] = group;
     else demoGroups.push(group);
@@ -314,7 +318,7 @@ export async function upsertAllowedUser(
   user: { email: string; role: 'staff' | 'admin'; active: boolean; displayName?: string },
   actorEmail: string,
 ): Promise<void> {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const idx = demoAllowedUsersIndex(user.email);
     const row = {
       email: user.email,

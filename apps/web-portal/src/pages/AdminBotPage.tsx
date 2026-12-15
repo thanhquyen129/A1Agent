@@ -5,7 +5,7 @@ import { QrCodeDisplay } from '../components/QrCodeDisplay.js';
 import { TemplateManager } from '../components/TemplateManager.js';
 import { type PortalUser } from '../services/authService.js';
 import { demoAllowedUsers } from '../services/demoStore.js';
-import { isFirebaseConfigured } from '../services/firebase.js';
+import { isDemoModeActive } from '../services/firebase.js';
 import {
   listMonitoredGroups,
   subscribeSystemStatus,
@@ -148,7 +148,7 @@ export function AdminBotPage({ user, onBack }: AdminBotPageProps) {
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="font-bold text-slate-900">Email được phép</h2>
-        {!isFirebaseConfigured() ? (
+        {isDemoModeActive() ? (
           <p className="mt-2 text-sm text-slate-600">
             Demo: {demoAllowedUsers.map((u) => u.email).join(', ')}
           </p>

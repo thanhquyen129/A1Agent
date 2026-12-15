@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { type ShipmentRecord } from '../schemas/shipment.js';
+import type { ShipmentRecord } from '../schemas/shipment.js';
 import { buildGroupExcelFilename, isoToDdMmYyyy, slugifyGroupName } from './filename.js';
 import { CANCELLED_STATUS_LABEL, statusToViLabel } from './status-label.js';
 

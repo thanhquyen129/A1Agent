@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type ShipmentRecord } from '@a1agent/shared';
 import { AllowedCommandSendersCache } from '../db/allowed-command-senders-cache.js';
 import { MemoryShipmentRepository } from '../db/memory-shipment-repository.js';
@@ -233,5 +233,94 @@ describe('CommandHandler', () => {
     });
     await sendQueue.drain(5000);
     expect(gateway.sent.some((s) => s.text.includes('File Excel sẵn sàng'))).toBe(true);
+  });
+
+  it('routes sendFile through SendQueue with anti-ban jitter 1500–4000ms and LSS_ filename', async () => {
+    const sleeps: number[] = [];
+    const repo = new MemoryShipmentRepository();
+    const groups = new MonitoredGroupsCache();
+    groups.seed([
+      {
+        groupId: 'g1',
+        groupName: 'Netpost',
+        enabled: true,
+        active: true,
+        timezone: 'Asia/Ho_Chi_Minh',
+        dailyReportEnabled: true,
+        excelSheetName: 'Netpost',
+        cutoffTime: '18:00',
+        reportRecipientGroupId: 'report',
+      },
+      {
+        groupId: 'g-empty',
+        groupName: 'Empty Group',
+        enabled: true,
+        active: true,
+        timezone: 'Asia/Ho_Chi_Minh',
+        dailyReportEnabled: true,
+        excelSheetName: '',
+        cutoffTime: '18:00',
+        reportRecipientGroupId: 'report',
+      },
+    ]);
+    const senders = new AllowedCommandSendersCache();
+    senders.seed(['boss']);
+    const gateway = new MockMessagingGateway();
+    await gateway.initialize();
+    const sendQueue = new SendQueue({
+      minJitterMs: 1500,
+      maxJitterMs: 4000,
+      maxPerMinute: 100,
+      isCircuitOpen: () => false,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    const handler = new CommandHandler({
+      repo,
+      groups,
+      senders,
+      gateway,
+      sendQueue,
+      getStatus: () => ({
+        uptimeSec: 1,
+        messagesProcessed: 0,
+        gatewayStatus: 'ONLINE',
+        geminiCallsToday: 0,
+      }),
+      defaultReportGroupId: 'report',
+    });
+
+    await repo.createOrUpdateShipment({
+      shipment: baseShipment(),
+      groupName: 'Netpost',
+      senderId: 's1',
+      senderName: 'Staff',
+      rawMessage: 'x',
+    });
+
+    const enqueueSpy = vi.spyOn(sendQueue, 'enqueue');
+    await handler.handleInbound({
+      senderId: 'boss',
+      text: 'xuất hôm nay',
+      replyGroupId: 'g1',
+      now: new Date('2026-12-15T10:00:00+07:00'),
+    });
+    await sendQueue.drain(30_000);
+
+    expect(enqueueSpy.mock.calls.length).toBeGreaterThan(0);
+    expect(
+      gateway.files.some((f) => /^LSS_Netpost_\d{2}-\d{2}-\d{4}\.xlsx$/.test(f.filename)),
+    ).toBe(true);
+    const jitters = sleeps.filter((ms) => ms >= 1500 && ms <= 4000);
+    expect(jitters.length).toBeGreaterThan(0);
+
+    // Cron skips empty groups (no file for Empty Group) but still overviews
+    const beforeFiles = gateway.files.length;
+    await handler.runDailyCron(new Date('2026-12-15T18:00:00+07:00'));
+    await sendQueue.drain(30_000);
+    expect(gateway.files.length).toBeGreaterThan(beforeFiles);
+    expect(gateway.files.every((f) => !f.filename.includes('Empty'))).toBe(true);
+    expect(gateway.sent.some((s) => s.text.includes('không phát sinh'))).toBe(true);
   });
 });

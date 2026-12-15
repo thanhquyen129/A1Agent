@@ -9,7 +9,12 @@ import {
 import { doc, getDoc } from 'firebase/firestore';
 
 import { demoAllowedUsers } from './demoStore.js';
-import { getFirebaseAuth, getFirestoreDb, isFirebaseConfigured } from './firebase.js';
+import {
+  getFirebaseAuth,
+  getFirestoreDb,
+  isDemoModeActive,
+  isFirebaseConfigured,
+} from './firebase.js';
 
 export interface PortalUser {
   email: string;
@@ -55,9 +60,12 @@ export function clearDemoSession(): void {
 }
 
 async function fetchAllowedUser(email: string): Promise<AllowedUser | null> {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const local = demoAllowedUsers.find((u) => u.email === email);
     return local && local.active ? local : null;
+  }
+  if (!isFirebaseConfigured()) {
+    return null;
   }
   const db = getFirestoreDb();
   const snap = await getDoc(doc(db, 'allowed_users', email));
@@ -70,7 +78,7 @@ async function fetchAllowedUser(email: string): Promise<AllowedUser | null> {
 export async function signInWithGoogle(): Promise<
   { ok: true; user: PortalUser } | { ok: false; message: string }
 > {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     const demo = demoAllowedUsers.find((u) => u.role === 'admin' && u.active);
     if (!demo) {
       return { ok: false, message: 'Chế độ demo không có tài khoản mẫu.' };
@@ -82,6 +90,13 @@ export async function signInWithGoogle(): Promise<
     };
     saveDemoSession(portalUser);
     return { ok: true, user: portalUser };
+  }
+  if (!isFirebaseConfigured()) {
+    return {
+      ok: false,
+      message:
+        'Cổng chưa cấu hình Firebase. Không thể đăng nhập trên bản production khi thiếu VITE_FIREBASE_*.',
+    };
   }
 
   const auth = getFirebaseAuth();
@@ -130,8 +145,13 @@ export function watchAuth(
   onUser: (user: PortalUser | null) => void,
   onError: (message: string) => void,
 ): () => void {
-  if (!isFirebaseConfigured()) {
+  if (isDemoModeActive()) {
     onUser(readDemoSession());
+    return () => undefined;
+  }
+  if (!isFirebaseConfigured()) {
+    onUser(null);
+    onError('Thiếu cấu hình Firebase — không thể kiểm tra đăng nhập.');
     return () => undefined;
   }
 
