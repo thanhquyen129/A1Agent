@@ -1,4 +1,4 @@
-﻿# BÁO CÁO NGHIỆM THU SPRINT — DỰ ÁN A1Agent
+# BÁO CÁO NGHIỆM THU SPRINT — DỰ ÁN A1Agent
 
 > **Quy tắc sắt:** KHÔNG CÓ BẰNG CHỨNG = CHƯA LÀM. Raw logs trong `artifacts/sprint2/`. Nộp lên Google Drive `A1/A1Agent/Report/SPRINT_2_REPORT_v1` và DỪNG CHỜ KÝ DUYỆT trước khi Sprint 3.
 
@@ -8,7 +8,7 @@
 - **Phiên bản báo cáo:** `v1`
 - **Thời gian hoàn thành:** `2026-12-15 15:05 +07`
 - **Git Branch:** `feat/sprint-2-zalo-firestore-drive`
-- **Commit SHA cuối cùng:** `e1dc7a5b18dba80545bbca67829968e1791c7f8fb02c1b67cd21f88eeb2504be`
+- **Commit SHA cuối cùng:** `86d9a6b79a33f1531b1db3b622058c8d4fa5f27dfbefc2ca1d763ab2bd82c4cc`
 - **Commit base (main sau merge Sprint 1):** `2e0689fe974fca77c9a754170bb62410e188de85fa4fa280ad56e0120abc3b84`
 - **Mã nhiệm vụ:** `SPRINT-02`
 - **Prompt:** `02_SPRINT_2_PROMPT_ZALO_BOT_FIRESTORE_DRIVE` (+ Mục 6 CR-01/CR-02)
