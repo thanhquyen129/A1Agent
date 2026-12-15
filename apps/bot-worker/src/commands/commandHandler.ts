@@ -1,0 +1,248 @@
+import {
+  exportConsolidatedWorkbook,
+  exportGroupWorkbook,
+  toFlightDateInVn,
+  type MonitoredGroup,
+} from '@a1agent/shared';
+import { createLogger } from '../ops/logger.js';
+import { type IShipmentRepository, type ShipmentDoc } from '../db/types.js';
+import { type MonitoredGroupsCache } from '../db/monitored-groups-cache.js';
+import { type AllowedCommandSendersCache } from '../db/allowed-command-senders-cache.js';
+import { type IMessagingGateway } from '../zalo/types.js';
+import { type SendQueue } from '../zalo/send-queue.js';
+import { isCommandLike, parseCommand, type ParsedCommand } from './commandParser.js';
+
+const log = createLogger('command-handler');
+
+export interface BotStatusSnapshot {
+  uptimeSec: number;
+  messagesProcessed: number;
+  gatewayStatus: string;
+  geminiCallsToday: number;
+}
+
+export interface CommandHandlerDeps {
+  repo: IShipmentRepository;
+  groups: MonitoredGroupsCache;
+  senders: AllowedCommandSendersCache;
+  gateway: IMessagingGateway;
+  sendQueue: SendQueue;
+  getStatus: () => BotStatusSnapshot;
+  /** Optional internal report recipient when group has no reportRecipientGroupId. */
+  defaultReportGroupId?: string | undefined;
+}
+
+function isoToVi(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m?.[1] || !m[2] || !m[3]) return iso;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function summarize(docs: ShipmentDoc[]): {
+  awb: number;
+  pieces: number;
+  kg: number;
+  fee: number;
+  warn: number;
+} {
+  let awb = 0;
+  let pieces = 0;
+  let kg = 0;
+  let fee = 0;
+  let warn = 0;
+  for (const d of docs) {
+    if (d.status === 'CANCELLED') continue;
+    awb += 1;
+    pieces += d.pieces;
+    kg += d.weightKg;
+    fee += d.securityFeeVnd;
+    if (d.status === 'NEEDS_CHECK' || d.status === 'UPDATED') warn += 1;
+  }
+  return { awb, pieces, kg, fee, warn };
+}
+
+function matchGroup(groups: MonitoredGroup[], hint: string | undefined): MonitoredGroup[] {
+  if (!hint) return groups;
+  const h = hint.toLowerCase();
+  const hit = groups.filter(
+    (g) =>
+      g.groupName.toLowerCase().includes(h) ||
+      g.excelSheetName.toLowerCase().includes(h) ||
+      g.groupId.toLowerCase() === h,
+  );
+  return hit.length > 0 ? hit : groups;
+}
+
+function recipientFor(group: MonitoredGroup, fallback?: string): string {
+  return group.reportRecipientGroupId || fallback || group.groupId;
+}
+
+export class CommandHandler {
+  constructor(private readonly deps: CommandHandlerDeps) {}
+
+  async handleInbound(params: {
+    senderId: string;
+    text: string;
+    replyGroupId: string;
+    now?: Date;
+  }): Promise<boolean> {
+    if (!isCommandLike(params.text)) {
+      return false;
+    }
+    if (!this.deps.senders.isAllowed(params.senderId)) {
+      log.warn({ senderId: params.senderId }, 'command_rejected_not_whitelisted');
+      await this.enqueueText(
+        params.replyGroupId,
+        'Bạn chưa được cấp quyền chạy lệnh xuất bảng kê. Vui lòng liên hệ quản trị viên A1 Logistics Platform.',
+      );
+      return true;
+    }
+    const cmd = parseCommand(params.text, params.now ?? new Date());
+    await this.execute(cmd, params.replyGroupId);
+    return true;
+  }
+
+  async execute(cmd: ParsedCommand, replyGroupId: string): Promise<void> {
+    if (cmd.kind === 'unknown') {
+      await this.enqueueText(
+        replyGroupId,
+        'Không nhận diện được lệnh. Thử: "xuất hôm nay", "xuất hôm qua", "xuất ngày 11/12", "bảng kê tuần này", "bảng kê tháng 12", "trạng thái bot".',
+      );
+      return;
+    }
+    if (cmd.kind === 'bot_status') {
+      const s = this.deps.getStatus();
+      await this.enqueueText(
+        replyGroupId,
+        `[LSS LOGISTICS] Trạng thái bot: ${s.gatewayStatus} | Uptime ${s.uptimeSec}s | Tin đã xử lý: ${s.messagesProcessed} | Lượt AI hôm nay: ${s.geminiCallsToday}`,
+      );
+      return;
+    }
+
+    const groups = matchGroup(this.deps.groups.listActive(), cmd.groupHint);
+    if (cmd.kind === 'export_day') {
+      await this.exportPeriod({
+        fromIso: cmd.dateIso,
+        toIso: cmd.dateIso,
+        label: isoToVi(cmd.dateIso),
+        groups,
+        replyGroupId,
+      });
+      return;
+    }
+    await this.exportPeriod({
+      fromIso: cmd.fromIso,
+      toIso: cmd.toIso,
+      label: `${cmd.label} (${isoToVi(cmd.fromIso)} → ${isoToVi(cmd.toIso)})`,
+      groups,
+      replyGroupId,
+    });
+  }
+
+  async runDailyCron(now: Date = new Date()): Promise<void> {
+    const dateIso = toFlightDateInVn(now);
+    const groups = this.deps.groups.listActive().filter((g) => g.dailyReportEnabled);
+    const replyFallback = this.deps.defaultReportGroupId;
+    await this.exportPeriod({
+      fromIso: dateIso,
+      toIso: dateIso,
+      label: isoToVi(dateIso),
+      groups,
+      replyGroupId: replyFallback ?? groups[0]?.groupId ?? '',
+      perGroupRecipient: true,
+    });
+  }
+
+  private async exportPeriod(params: {
+    fromIso: string;
+    toIso: string;
+    label: string;
+    groups: MonitoredGroup[];
+    replyGroupId: string;
+    perGroupRecipient?: boolean;
+  }): Promise<void> {
+    if (params.groups.length === 0) {
+      await this.enqueueText(params.replyGroupId, 'Không có nhóm Zalo nào đang được theo dõi.');
+      return;
+    }
+
+    const consolidatedGroups: Array<{
+      groupId: string;
+      groupName: string;
+      shipments: ShipmentDoc[];
+    }> = [];
+    const lines: string[] = [];
+
+    for (const g of params.groups) {
+      const docs = await this.deps.repo.listByFlightDateRange({
+        fromIso: params.fromIso,
+        toIso: params.toIso,
+        groupId: g.groupId,
+        limit: 500,
+      });
+      if (docs.length === 0) {
+        lines.push(`• ${g.groupName}: không phát sinh vận đơn.`);
+        continue;
+      }
+      consolidatedGroups.push({ groupId: g.groupId, groupName: g.groupName, shipments: docs });
+      const sum = summarize(docs);
+      const warnPart = sum.warn > 0 ? ` (Có ${sum.warn} dòng tô vàng cần kiểm tra)` : '';
+      const msg = `[LSS LOGISTICS] Bảng kê ngày ${params.label} - Group ${g.groupName}: ${sum.awb} vận đơn | ${sum.pieces} kiện | ${sum.kg.toLocaleString('vi-VN')} kg | Phí an ninh: ${sum.fee.toLocaleString('vi-VN')}đ${warnPart}.`;
+      lines.push(`• ${g.groupName}: ${sum.awb} AWB / ${sum.pieces} kiện / ${sum.kg} kg`);
+
+      const exported = await exportGroupWorkbook(docs, {
+        groupName: g.groupName,
+        dateLabel: params.label,
+        filenameDateIso: params.toIso,
+        sheetName: g.excelSheetName || undefined,
+      });
+      const target = params.perGroupRecipient
+        ? recipientFor(g, this.deps.defaultReportGroupId)
+        : params.replyGroupId;
+      await this.enqueueText(target, msg);
+      await this.enqueueFile(target, exported.filename, Buffer.from(exported.buffer));
+    }
+
+    if (consolidatedGroups.length > 1 && !params.perGroupRecipient) {
+      const multi = await exportConsolidatedWorkbook({
+        dateLabel: params.label,
+        filenameDateIso: params.toIso,
+        groups: consolidatedGroups,
+      });
+      await this.enqueueFile(params.replyGroupId, multi.filename, Buffer.from(multi.buffer));
+    }
+
+    if (params.perGroupRecipient && params.replyGroupId) {
+      const overview =
+        lines.length > 0
+          ? `[LSS LOGISTICS] Tổng kết bảng kê ${params.label}:\n${lines.join('\n')}`
+          : `[LSS LOGISTICS] Tổng kết bảng kê ${params.label}: không có phát sinh.`;
+      await this.enqueueText(params.replyGroupId, overview);
+    }
+
+    if (consolidatedGroups.length === 0 && !params.perGroupRecipient) {
+      await this.enqueueText(params.replyGroupId, `Không có vận đơn trong khoảng ${params.label}.`);
+    }
+  }
+
+  private async enqueueText(groupId: string, text: string): Promise<void> {
+    if (!groupId) return;
+    await this.deps.sendQueue.enqueue(() => this.deps.gateway.sendMessage(groupId, text));
+  }
+
+  private async enqueueFile(groupId: string, filename: string, data: Buffer): Promise<void> {
+    if (!groupId) return;
+    const sendFile = this.deps.gateway.sendFile;
+    if (!sendFile) {
+      log.warn({ groupId, filename }, 'gateway_sendFile_unavailable_text_fallback');
+      await this.enqueueText(
+        groupId,
+        `File Excel sẵn sàng: ${filename} (${data.byteLength} bytes).`,
+      );
+      return;
+    }
+    await this.deps.sendQueue.enqueue(() =>
+      sendFile.call(this.deps.gateway, groupId, filename, data),
+    );
+  }
+}

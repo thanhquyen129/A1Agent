@@ -52,6 +52,9 @@ const EnvSchema = z
     HEALTH_BIND_HOST: z.string().default('127.0.0.1'),
     HEALTH_BIND_PORT: z.coerce.number().int().positive().default(3099),
 
+    CRON_DAILY_REPORT_SCHEDULES: z.string().default('0 18 * * *,0 22 * * *'),
+    DEFAULT_REPORT_GROUP_ID: z.string().optional(),
+
     TELEGRAM_BOT_TOKEN: z.string().optional(),
     TELEGRAM_ALERT_CHAT_ID: z.string().optional(),
   })

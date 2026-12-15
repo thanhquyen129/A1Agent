@@ -62,4 +62,10 @@ export interface IShipmentRepository {
     checkReason?: string;
   }): Promise<ShipmentDoc>;
   saveNeedsCheck(input: UpsertShipmentInput & { reasons: string[] }): Promise<ShipmentDoc>;
+  listByFlightDateRange(params: {
+    fromIso: string;
+    toIso: string;
+    groupId?: string | undefined;
+    limit?: number | undefined;
+  }): Promise<ShipmentDoc[]>;
 }

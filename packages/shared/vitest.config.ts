@@ -14,6 +14,8 @@ export default defineConfig({
         'src/index.ts',
         'src/normalizers/index.ts',
         'src/schemas/index.ts',
+        'src/excel/index.ts',
+        'src/templates/index.ts',
       ],
       thresholds: {
         statements: 90,

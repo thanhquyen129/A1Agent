@@ -19,6 +19,8 @@ export default defineConfig({
         'src/security/**/*.ts',
         'src/storage/**/*.ts',
         'src/zalo/**/*.ts',
+        'src/commands/**/*.ts',
+        'src/scheduler/**/*.ts',
       ],
       exclude: [
         'src/**/*.test.ts',
@@ -26,10 +28,10 @@ export default defineConfig({
         'src/parsers/index.ts',
         'src/test-utils/**',
         // Thin live SDK / OAuth adapters only (Sprint 2 P1.1 carve-out).
+        // genai-sdk-adapter.ts is INCLUDED in coverage (Sprint 3 Audit Gate).
         'src/zalo/zca-sdk-adapter.ts',
         'src/storage/drive-apis.ts',
         'src/db/firebase-admin.ts',
-        'src/ai/genai-sdk-adapter.ts',
         // Test doubles / type-only modules (no production logic).
         'src/zalo/mock-gateway.ts',
         'src/zalo/types.ts',

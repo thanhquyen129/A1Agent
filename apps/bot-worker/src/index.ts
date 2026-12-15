@@ -2,7 +2,10 @@ import { DEFAULT_LSS_TEMPLATES } from '@a1agent/shared';
 import { createGeminiClient } from './ai/gemini-client.js';
 import { createGeminiQueue } from './ai/gemini-queue.js';
 import { getDailyBudgetCircuitBreaker } from './ai/circuit-breaker.js';
+import { CommandHandler } from './commands/commandHandler.js';
+import { isCommandLike } from './commands/commandParser.js';
 import { loadEnv, getEnv } from './config/env.js';
+import { AllowedCommandSendersCache } from './db/allowed-command-senders-cache.js';
 import { MessageTemplatesCache } from './db/message-templates-cache.js';
 import { MonitoredGroupsCache } from './db/monitored-groups-cache.js';
 import { MemoryShipmentRepository } from './db/memory-shipment-repository.js';
@@ -13,8 +16,11 @@ import { startHealthServer } from './ops/healthServer.js';
 import { createLogger } from './ops/logger.js';
 import { MessageProcessor } from './pipeline/messageProcessor.js';
 import { getWorkerMetrics } from './pipeline/metrics.js';
+import { CronScheduler, parseCronSchedulesEnv } from './scheduler/cronScheduler.js';
 import { MockDriveVault } from './storage/driveVault.js';
 import { MockMessagingGateway } from './zalo/mock-gateway.js';
+import { OutboundCircuitBreaker } from './zalo/outbound-circuit-breaker.js';
+import { SendQueue } from './zalo/send-queue.js';
 import { type IMessagingGateway } from './zalo/types.js';
 
 const log = createLogger('bot-worker');
@@ -23,14 +29,17 @@ export interface BootstrapOptions {
   gateway?: IMessagingGateway;
   /** When false, skip binding health server (tests). */
   startHealth?: boolean;
+  /** When false, skip cron registration (tests). */
+  startCron?: boolean;
 }
 
 /**
- * Sprint 2 entrypoint — Zalo gateway, Firestore/Drive wiring, health & alerts.
+ * Sprint 3 entrypoint — Zalo gateway, Excel cron/commands, Firestore/Drive, health & alerts.
  */
 export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
   gateway: IMessagingGateway;
   stop: () => Promise<void>;
+  commandHandler: CommandHandler;
 }> {
   const env = loadEnv();
   installTelegramAlertTransport();
@@ -40,6 +49,7 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
   const groupsCache = new MonitoredGroupsCache();
   const templatesCache = new MessageTemplatesCache();
   templatesCache.seed(DEFAULT_LSS_TEMPLATES);
+  const sendersCache = new AllowedCommandSendersCache();
 
   const gateway = opts.gateway ?? new MockMessagingGateway();
   const repo = new MemoryShipmentRepository();
@@ -53,8 +63,32 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
     memoryRepo: repo,
   });
 
+  const outboundCb = new OutboundCircuitBreaker(5, 60_000);
+  const sendQueue = new SendQueue({
+    minJitterMs: env.ZALO_SEND_MIN_JITTER_MS,
+    maxJitterMs: env.ZALO_SEND_MAX_JITTER_MS,
+    maxPerMinute: env.ZALO_SEND_MAX_PER_MIN,
+    isCircuitOpen: () => outboundCb.isOpen(),
+  });
+
   const startedAt = Date.now();
+  const commandHandler = new CommandHandler({
+    repo,
+    groups: groupsCache,
+    senders: sendersCache,
+    gateway,
+    sendQueue,
+    getStatus: () => ({
+      uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+      messagesProcessed: getWorkerMetrics().snapshot().messages_received_total,
+      gatewayStatus: gateway.getStatus(),
+      geminiCallsToday: statusWriter.getSnapshot().geminiCallsToday,
+    }),
+    defaultReportGroupId: env.DEFAULT_REPORT_GROUP_ID,
+  });
+
   let healthClose: (() => Promise<void>) | undefined;
+  let cron: CronScheduler | undefined;
 
   if (opts.startHealth !== false && env.NODE_ENV !== 'test') {
     const handle = await startHealthServer(async () => {
@@ -74,7 +108,7 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
           lastHeartbeat: snap.lastHeartbeatAt,
         },
         queue: {
-          depth: 0,
+          depth: sendQueue.depth(),
           isCircuitOpen: snap.outboundCircuitOpen,
         },
         gemini: {
@@ -93,7 +127,33 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
     healthClose = handle.close;
   }
 
+  if (opts.startCron !== false && env.NODE_ENV !== 'test') {
+    cron = new CronScheduler({
+      schedules: parseCronSchedulesEnv(env.CRON_DAILY_REPORT_SCHEDULES),
+      timezone: env.TZ,
+      onTick: async (firedAt) => {
+        log.info({ firedAt: firedAt.toISOString() }, 'cron_daily_excel_tick');
+        await commandHandler.runDailyCron(firedAt);
+      },
+    });
+    cron.start();
+  }
+
   gateway.onMessage(async (msg) => {
+    if (isCommandLike(msg.text)) {
+      try {
+        await commandHandler.handleInbound({
+          senderId: msg.senderId,
+          text: msg.text,
+          replyGroupId: msg.groupId,
+          now: msg.timestamp,
+        });
+      } catch (err) {
+        log.error({ err, senderId: msg.senderId }, 'command_handler_failed');
+      }
+      return;
+    }
+
     if (!groupsCache.isMonitored(msg.groupId) && groupsCache.size() > 0) {
       getWorkerMetrics().inc('messages_ignored_total');
       return;
@@ -116,6 +176,8 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
   await statusWriter.setOnline();
 
   const stop = async () => {
+    cron?.stop();
+    await sendQueue.drain(15_000);
     await gateway.disconnect();
     await statusWriter.writeShutdownAudit('worker_shutdown');
     await healthClose?.();
@@ -124,9 +186,10 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
   installGracefulShutdown({
     stopAccepting: async () => {
       log.info('stop_accepting_inbound');
+      cron?.stop();
     },
     drainQueues: async () => {
-      // Mock/prod SendQueue drain happens inside gateway.disconnect
+      await sendQueue.drain(15_000);
     },
     writeAudit: async () => statusWriter.writeShutdownAudit('graceful_shutdown'),
     disconnectGateway: async () => gateway.disconnect(),
@@ -144,11 +207,12 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<{
       },
       rpm: env.GEMINI_RPM_LIMIT,
       billingTier: env.GEMINI_BILLING_TIER,
+      cron: env.CRON_DAILY_REPORT_SCHEDULES,
     },
-    'a1agent_sprint2_bot_worker_ready',
+    'a1agent_sprint3_bot_worker_ready',
   );
 
-  return { gateway, stop };
+  return { gateway, stop, commandHandler };
 }
 
 if (process.env['VITEST'] !== 'true' && process.argv[1]?.includes('index')) {

@@ -39,10 +39,10 @@
 ```
 
 4. **`pnpm test:coverage`:**
-   | Module | Statements | Branches | Functions | Lines |
-   |---|---|---|---|---|
-   | `packages/shared` | % | % | % | % |
-   | `apps/bot-worker` | % | % | % | % |
+   | Module            | Statements | Branches | Functions | Lines |
+   | ----------------- | ---------- | -------- | --------- | ----- |
+   | `packages/shared` | %          | %        | %         | %     |
+   | `apps/bot-worker` | %          | %        | %         | %     |
 5. **`pnpm build`:** `[PASS/FAIL]`
 6. **Security / Secret Scan / Dead Code (`pnpm audit`, secret check):** `[PASS/FAIL + chi tiết]`
 

@@ -50,6 +50,8 @@ export interface IMessagingGateway {
   initialize(): Promise<void>;
   onMessage(handler: MessageHandler): void;
   sendMessage(groupId: string, text: string, quoteMsgId?: string): Promise<string>;
+  /** Optional Excel/file send (Sprint 3 cron & chat commands). */
+  sendFile?(groupId: string, filename: string, data: Buffer): Promise<string>;
   downloadAttachment(mediaUrl: string, destinationPath: string): Promise<Buffer>;
   disconnect(): Promise<void>;
   getStatus(): GatewayStatus;

@@ -158,4 +158,45 @@ describe('MemoryShipmentRepository', () => {
     await repo.markProcessed('marked');
     expect(await repo.hasProcessed('marked')).toBe(true);
   });
+
+  it('listByFlightDateRange filters by date and group', async () => {
+    const repo = new MemoryShipmentRepository();
+    await repo.createOrUpdateShipment({
+      shipment: sample({
+        flightDate: '2026-12-10',
+        sourceMessageId: 'd1',
+        awbNumber: '809-20125001',
+      }),
+      groupName: 'G',
+      senderId: 's',
+      senderName: 'n',
+      rawMessage: 'a',
+    });
+    await repo.createOrUpdateShipment({
+      shipment: sample({
+        flightDate: '2026-12-12',
+        sourceMessageId: 'd2',
+        awbNumber: '809-20125002',
+        groupId: 'g2',
+      }),
+      groupName: 'G2',
+      senderId: 's',
+      senderName: 'n',
+      rawMessage: 'b',
+    });
+    const all = await repo.listByFlightDateRange({ fromIso: '2026-12-10', toIso: '2026-12-12' });
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    const g1 = await repo.listByFlightDateRange({
+      fromIso: '2026-12-10',
+      toIso: '2026-12-12',
+      groupId: 'g1',
+    });
+    expect(g1.every((d) => d.groupId === 'g1')).toBe(true);
+    const limited = await repo.listByFlightDateRange({
+      fromIso: '2026-12-10',
+      toIso: '2026-12-12',
+      limit: 1,
+    });
+    expect(limited).toHaveLength(1);
+  });
 });

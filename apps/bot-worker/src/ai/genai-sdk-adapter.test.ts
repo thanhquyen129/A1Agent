@@ -1,6 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@google/genai', () => {
+  class GoogleGenAI {
+    models = {
+      generateContent: vi.fn(async () => ({ text: '{"ok":true}' })),
+    };
+    files = {
+      upload: vi.fn(async () => ({ name: 'files/1', uri: 'files/1', state: 'ACTIVE' })),
+      get: vi.fn(async ({ name }: { name: string }) => ({ name, uri: name, state: 'ACTIVE' })),
+      delete: vi.fn(async () => undefined),
+    };
+    constructor(_opts: { apiKey: string }) {}
+  }
+  return { GoogleGenAI };
+});
+
 import {
   createGenAiSdkAdapterFromClient,
+  createLiveGenAiSdkAdapter,
   extractText,
   extractUsage,
   type GenAiSdkClientLike,
@@ -134,5 +151,11 @@ describe('genai-sdk-adapter (DI surface)', () => {
       displayName: 'custom',
     });
     expect(spy.mock.calls[0]?.[0]?.config.displayName).toBe('custom');
+  });
+
+  it('createLiveGenAiSdkAdapter wraps GoogleGenAI (mocked)', async () => {
+    const live = createLiveGenAiSdkAdapter('test-key');
+    const result = await live.generateContent({ model: 'm', contents: 'c' });
+    expect(result.text).toContain('ok');
   });
 });

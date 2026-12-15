@@ -12,6 +12,7 @@ export class MockMessagingGateway implements IMessagingGateway {
   private status: GatewayStatus = 'OFFLINE';
   private handler: MessageHandler | undefined;
   readonly sent: Array<{ groupId: string; text: string; quoteMsgId?: string }> = [];
+  readonly files: Array<{ groupId: string; filename: string; bytes: number }> = [];
   readonly attachments = new Map<string, Buffer>();
 
   async initialize(): Promise<void> {
@@ -27,6 +28,12 @@ export class MockMessagingGateway implements IMessagingGateway {
     const entry: { groupId: string; text: string; quoteMsgId?: string } = { groupId, text };
     if (quoteMsgId !== undefined) entry.quoteMsgId = quoteMsgId;
     this.sent.push(entry);
+    return id;
+  }
+
+  async sendFile(groupId: string, filename: string, data: Buffer): Promise<string> {
+    const id = `mock-file-${this.files.length + 1}`;
+    this.files.push({ groupId, filename, bytes: data.byteLength });
     return id;
   }
 

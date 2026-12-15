@@ -10,8 +10,8 @@ function resolveRepoFile(name: string): string {
 }
 
 /**
- * P1.3 — static security policy checks for firestore.rules + indexes
- * (mirrors scripts/firestore-rules-check.mjs for CI evidence in vitest).
+ * Static security policy checks for firestore.rules + indexes
+ * (mirrors scripts/firestore-rules-check.mjs; Sprint 3 email_verified + audit_logs).
  */
 describe('firestore.rules & firestore.indexes.json security policy', () => {
   const rules = readFileSync(resolveRepoFile('firestore.rules'), 'utf8');
@@ -27,14 +27,30 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
     expect(rules).not.toMatch(/allow\s+read,\s*write:\s*if\s+true/);
   });
 
-  it('locks client writes on system_status, processed_messages, audit_logs', () => {
-    for (const col of ['system_status', 'processed_messages', 'audit_logs']) {
+  it('requires email_verified in isAllowedUser()', () => {
+    expect(rules).toMatch(/email_verified\s*==\s*true/);
+  });
+
+  it('locks client writes on system_status and processed_messages', () => {
+    for (const col of ['system_status', 'processed_messages']) {
       const block = rules.match(new RegExp(`match /${col}/\\{[^}]+\\}[\\s\\S]*?\\n\\s*\\}`));
       expect(block, col).toBeTruthy();
       expect(
         /allow write:\s*if false/.test(block![0]) ||
           /allow read, write:\s*if false/.test(block![0]),
       ).toBe(true);
+    }
+  });
+
+  it('audit_logs append-only: create if isStaff + schema; update/delete locked', () => {
+    const audit = rules.match(/match \/audit_logs\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(audit).toBeTruthy();
+    expect(audit![0]).toMatch(/allow create:\s*if isStaff\(\)/);
+    expect(audit![0]).toMatch(/allow update,\s*delete:\s*if false/);
+    expect(audit![0]).toMatch(/isValidAuditLog\(\)/);
+    expect(rules).toMatch(/function isValidAuditLog\(\)/);
+    for (const key of ['id', 'actorEmail', 'action', 'entityType', 'entityId', 'at']) {
+      expect(rules).toContain(`'${key}'`);
     }
   });
 

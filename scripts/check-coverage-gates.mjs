@@ -67,6 +67,7 @@ assertGate(
   90,
   90,
 );
+assertGate('excel/', aggregate(shared, ['/src/excel/']), 85, 85);
 
 const bot = loadSummary(resolve('apps/bot-worker/coverage/coverage-summary.json'));
 assertGate('parsers/', aggregate(bot, ['/src/parsers/']), 90, 90);
@@ -77,5 +78,7 @@ assertGate('security/', aggregate(bot, ['/src/security/']), 85, 85);
 assertGate('storage/', aggregate(bot, ['/src/storage/']), 85, 85);
 assertGate('zalo/', aggregate(bot, ['/src/zalo/']), 85, 85);
 assertGate('ops/', aggregate(bot, ['/src/ops/']), 85, 85);
+assertGate('commands/', aggregate(bot, ['/src/commands/']), 85, 85);
+assertGate('scheduler/', aggregate(bot, ['/src/scheduler/']), 85, 85);
 
 console.log('All coverage gates PASS');

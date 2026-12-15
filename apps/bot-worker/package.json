@@ -17,6 +17,7 @@
     "firebase-admin": "^14.6.0",
     "googleapis": "^191.0.0",
     "mammoth": "^1.8.0",
+    "node-cron": "^4.6.0",
     "p-queue": "^8.0.1",
     "pino": "^9.6.0",
     "sharp": "^0.35.6",
@@ -24,6 +25,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@types/node-cron": "^4.6.0",
     "@vitest/coverage-v8": "^3.2.6",
     "typescript": "^5.7.2",
     "vitest": "^3.2.6"

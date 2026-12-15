@@ -32,5 +32,20 @@ describe('MemoryFirestoreAdapter', () => {
 
     const limited = await db.query('shipments', [{ field: 'groupId', op: '==', value: 'g1' }], 1);
     expect(limited).toHaveLength(1);
+
+    const ranged = await db.query(
+      'shipments',
+      [
+        { field: 'flightDate', op: '>=', value: '2026-12-10' },
+        { field: 'flightDate', op: '<=', value: '2026-12-11' },
+      ],
+      10,
+    );
+    expect(
+      ranged.every((d) => {
+        const fd = String(d.data()?.['flightDate'] ?? '');
+        return fd >= '2026-12-10' && fd <= '2026-12-11';
+      }),
+    ).toBe(true);
   });
 });

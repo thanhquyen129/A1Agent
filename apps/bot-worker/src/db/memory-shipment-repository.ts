@@ -266,6 +266,25 @@ export class MemoryShipmentRepository implements IShipmentRepository {
       return matches.length === 1 ? matches[0] : undefined;
     };
   }
+
+  async listByFlightDateRange(params: {
+    fromIso: string;
+    toIso: string;
+    groupId?: string | undefined;
+    limit?: number | undefined;
+  }): Promise<ShipmentDoc[]> {
+    const limit = params.limit ?? 500;
+    const out: ShipmentDoc[] = [];
+    for (const doc of this.shipments.values()) {
+      if (params.groupId && doc.groupId !== params.groupId) continue;
+      if (doc.flightDate < params.fromIso || doc.flightDate > params.toIso) continue;
+      out.push(doc);
+      if (out.length >= limit) break;
+    }
+    return out.sort(
+      (a, b) => a.flightDate.localeCompare(b.flightDate) || a.awbNumber.localeCompare(b.awbNumber),
+    );
+  }
 }
 
 export function applyDomainUpdate(

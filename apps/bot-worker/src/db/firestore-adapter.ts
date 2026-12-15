@@ -17,7 +17,7 @@ export interface IFirestoreAdapter {
   setDoc(collection: string, id: string, data: Record<string, unknown>): Promise<void>;
   query(
     collection: string,
-    filters: Array<{ field: string; op: '==' | '>='; value: string }>,
+    filters: Array<{ field: string; op: '==' | '>=' | '<='; value: string }>,
     limit: number,
   ): Promise<FirestoreDocSnap[]>;
   runTransaction<T>(fn: (tx: FirestoreTx) => Promise<T>): Promise<T>;
@@ -47,7 +47,7 @@ export class MemoryFirestoreAdapter implements IFirestoreAdapter {
 
   async query(
     collection: string,
-    filters: Array<{ field: string; op: '==' | '>='; value: string }>,
+    filters: Array<{ field: string; op: '==' | '>=' | '<='; value: string }>,
     limit: number,
   ): Promise<FirestoreDocSnap[]> {
     const prefix = `${collection}/`;
@@ -61,6 +61,7 @@ export class MemoryFirestoreAdapter implements IFirestoreAdapter {
         const s = v === undefined || v === null ? '' : String(v);
         if (f.op === '==' && s !== f.value) ok = false;
         if (f.op === '>=' && s < f.value) ok = false;
+        if (f.op === '<=' && s > f.value) ok = false;
       }
       if (ok) {
         out.push({

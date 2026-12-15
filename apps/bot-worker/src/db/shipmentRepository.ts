@@ -284,4 +284,22 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
     log.warn({ docId, reasons: input.reasons }, 'shipment_saved_needs_check');
     return doc;
   }
+
+  async listByFlightDateRange(params: {
+    fromIso: string;
+    toIso: string;
+    groupId?: string | undefined;
+    limit?: number | undefined;
+  }): Promise<ShipmentDoc[]> {
+    const limit = params.limit ?? 500;
+    const filters: Array<{ field: string; op: '==' | '>=' | '<='; value: string }> = [
+      { field: 'flightDate', op: '>=', value: params.fromIso },
+      { field: 'flightDate', op: '<=', value: params.toIso },
+    ];
+    if (params.groupId) {
+      filters.unshift({ field: 'groupId', op: '==', value: params.groupId });
+    }
+    const snaps = await this.db.query('shipments', filters, limit);
+    return snaps.map((s) => toShipmentDoc((s.data() ?? {}) as Record<string, unknown>, s.id));
+  }
 }

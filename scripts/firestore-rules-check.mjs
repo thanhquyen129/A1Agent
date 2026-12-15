@@ -24,13 +24,39 @@ if (/allow\s+read,\s*write:\s*if\s+true/.test(rules)) {
   fail('forbidden open rule: allow read, write: if true');
 }
 
-// Bot-only collections — client write locked
-for (const col of ['system_status', 'processed_messages', 'audit_logs']) {
+// Sprint 3 — verified email gate
+if (!/email_verified\s*==\s*true/.test(rules)) {
+  fail('isAllowedUser() must require request.auth.token.email_verified == true');
+}
+
+// Bot-only collections — client write locked (audit_logs is append-only create)
+for (const col of ['system_status', 'processed_messages']) {
   const block = rules.match(new RegExp(`match /${col}/\\{[^}]+\\}[\\s\\S]*?\\n\\s*\\}`));
   if (!block) fail(`missing match block for ${col}`);
-  if (!/allow write:\s*if false/.test(block[0]) && !/allow read, write:\s*if false/.test(block[0])) {
+  if (
+    !/allow write:\s*if false/.test(block[0]) &&
+    !/allow read, write:\s*if false/.test(block[0])
+  ) {
     fail(`${col} must deny client writes (allow write: if false)`);
   }
+}
+
+const audit = rules.match(/match \/audit_logs\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+if (!audit) fail('missing audit_logs rules');
+if (!/allow create:\s*if isStaff\(\)/.test(audit[0])) {
+  fail('audit_logs must allow create: if isStaff() (append-only portal audit)');
+}
+if (!/allow update,\s*delete:\s*if false/.test(audit[0])) {
+  fail('audit_logs must lock update/delete: if false');
+}
+if (!/isValidAuditLog\(\)/.test(audit[0])) {
+  fail('audit_logs create must call isValidAuditLog()');
+}
+if (!/function isValidAuditLog\(\)/.test(rules)) {
+  fail('missing isValidAuditLog() helper');
+}
+for (const key of ['id', 'actorEmail', 'action', 'entityType', 'entityId', 'at']) {
+  if (!rules.includes(`'${key}'`)) fail(`audit_logs schema missing key ${key}`);
 }
 
 // CR-01 message_templates — staff read, admin write + schema keys
@@ -66,8 +92,9 @@ if (!hasGroupFlightAwb) {
 
 console.log('FIRESTORE_RULES_CHECK PASS');
 console.log('- default deny: OK');
-console.log('- no allow read, write: if true: OK');
-console.log('- system_status / processed_messages / audit_logs client write locked: OK');
+console.log('- email_verified gate: OK');
+console.log('- system_status / processed_messages client write locked: OK');
+console.log('- audit_logs append-only create isStaff + schema: OK');
 console.log('- message_templates CR-01 admin+schema: OK');
 console.log(`- indexes composites: ${indexes.indexes.length}`);
 process.exit(0);

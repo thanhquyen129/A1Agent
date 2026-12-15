@@ -9,8 +9,11 @@ service cloud.firestore {
       return /databases/$(database)/documents/allowed_users/$(request.auth.token.email);
     }
 
+    // Sprint 3 Audit Gate: require verified Google email before portal access.
     function isAllowedUser() {
-      return isAuthenticated() && exists(allowedUserPath());
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && exists(allowedUserPath());
     }
 
     function userRole() {
@@ -23,6 +26,18 @@ service cloud.firestore {
 
     function isStaff() {
       return isAllowedUser() && (userRole() == 'staff' || userRole() == 'admin');
+    }
+
+    function isValidAuditLog() {
+      return request.resource.data.keys().hasAll([
+          'id', 'actorEmail', 'action', 'entityType', 'entityId', 'at'
+        ])
+        && request.resource.data.id is string
+        && request.resource.data.actorEmail is string
+        && request.resource.data.action is string
+        && request.resource.data.entityType is string
+        && request.resource.data.entityId is string
+        && request.resource.data.at is string;
     }
 
     // Default deny — only explicit matches below.
@@ -42,6 +57,11 @@ service cloud.firestore {
 
     match /allowed_users/{email} {
       allow read: if isAdmin() || (isAuthenticated() && request.auth.token.email == email);
+      allow write: if isAdmin();
+    }
+
+    match /allowed_command_senders/{senderId} {
+      allow read: if isAdmin();
       allow write: if isAdmin();
     }
 
@@ -65,9 +85,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Append-only client audit trail (Spark — no Cloud Functions).
+    // Staff/Admin create when editing shipments or message_templates on Web Portal.
     match /audit_logs/{logId} {
       allow read: if isStaff();
-      allow write: if false; // Bot / privileged Admin SDK only
+      allow create: if isStaff() && isValidAuditLog();
+      allow update, delete: if false;
     }
   }
 }

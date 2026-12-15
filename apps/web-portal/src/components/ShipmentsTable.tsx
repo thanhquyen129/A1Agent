@@ -1,0 +1,102 @@
+import { type ShipmentRecord } from '@a1agent/shared';
+
+import { formatIsoDateVi } from '../lib/dates.js';
+import { formatVnd, formatWeightKg } from '../lib/format.js';
+import { statusBadgeClassName, statusLabelVi, statusRowClassName } from '../lib/status.js';
+
+interface ShipmentsTableProps {
+  rows: ShipmentRecord[];
+  groupNameFor: (groupId: string) => string;
+  onEdit: (row: ShipmentRecord) => void;
+  onViewRaw: (row: ShipmentRecord) => void;
+}
+
+export function ShipmentsTable({ rows, groupNameFor, onEdit, onViewRaw }: ShipmentsTableProps) {
+  if (rows.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">
+        Chưa có vận đơn trong khoảng ngày đã chọn.
+      </p>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <table className="min-w-full border-collapse text-sm">
+        <thead className="bg-slate-900 text-left text-white">
+          <tr>
+            {[
+              'Ngày bay',
+              'Nhóm',
+              'AWB',
+              'Bill',
+              'Kiện',
+              'Kg',
+              'Phí an ninh',
+              'Trạng thái',
+              'Thao tác',
+            ].map((h) => (
+              <th key={h} className="px-3 py-3 font-semibold">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.id ?? row.awbNumber}
+              className={`border-t border-slate-100 ${statusRowClassName(row.status)}`}
+            >
+              <td className="px-3 py-2">{formatIsoDateVi(row.flightDate)}</td>
+              <td className="px-3 py-2">{groupNameFor(row.groupId)}</td>
+              <td className="px-3 py-2 font-mono">{row.awbNumber}</td>
+              <td className="px-3 py-2">{row.billName}</td>
+              <td className="px-3 py-2 text-right">{row.pieces}</td>
+              <td className="px-3 py-2 text-right">{formatWeightKg(row.weightKg)}</td>
+              <td className="px-3 py-2 text-right">{formatVnd(row.securityFeeVnd)}</td>
+              <td className="px-3 py-2">
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusBadgeClassName(row.status)}`}
+                >
+                  {statusLabelVi(row.status)}
+                </span>
+                {row.checkReasons.length > 0 ? (
+                  <p className="mt-1 text-xs text-amber-900">{row.checkReasons.join(' · ')}</p>
+                ) : null}
+              </td>
+              <td className="px-3 py-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg bg-slate-800 px-2 py-1 text-xs font-semibold text-white"
+                    onClick={() => onEdit(row)}
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold"
+                    onClick={() => onViewRaw(row)}
+                  >
+                    Xem tin gốc
+                  </button>
+                  {row.attachmentUrl ? (
+                    <a
+                      className="rounded-lg border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-800"
+                      href={row.attachmentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Mở chứng từ
+                    </a>
+                  ) : null}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

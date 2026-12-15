@@ -38,3 +38,4 @@ export {
   type MessageTemplate,
   type MessageTemplateFieldAliases,
 } from './template.js';
+export { AuditLogSchema, type AuditLog } from './audit-log.js';
