@@ -2,11 +2,11 @@ import { createLogger } from '../ops/logger.js';
 
 const log = createLogger('allowed-command-senders-cache');
 
-export interface SnapshotUnsubscribe {
+interface SnapshotUnsubscribe {
   (): void;
 }
 
-export interface SendersSnapshotSource {
+interface SendersSnapshotSource {
   onSnapshot(onNext: (ids: string[]) => void, onError?: (err: Error) => void): SnapshotUnsubscribe;
 }
 

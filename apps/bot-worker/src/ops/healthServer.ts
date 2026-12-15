@@ -4,11 +4,11 @@ import { createLogger } from './logger.js';
 
 const log = createLogger('health-server');
 
-export interface HealthPayloadBuilder {
+interface HealthPayloadBuilder {
   (): Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
-export interface HealthServerHandle {
+interface HealthServerHandle {
   server: Server;
   close: () => Promise<void>;
 }

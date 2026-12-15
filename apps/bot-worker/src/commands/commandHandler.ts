@@ -10,14 +10,14 @@ import { isCommandLike, parseCommand, type ParsedCommand } from './commandParser
 
 const log = createLogger('command-handler');
 
-export interface BotStatusSnapshot {
+interface BotStatusSnapshot {
   uptimeSec: number;
   messagesProcessed: number;
   gatewayStatus: string;
   geminiCallsToday: number;
 }
 
-export interface CommandHandlerDeps {
+interface CommandHandlerDeps {
   repo: IShipmentRepository;
   groups: MonitoredGroupsCache;
   senders: AllowedCommandSendersCache;

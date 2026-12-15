@@ -31,5 +31,3 @@ export function createLogger(name = 'bot-worker') {
     },
   });
 }
-
-export type AppLogger = ReturnType<typeof createLogger>;

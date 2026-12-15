@@ -6,7 +6,6 @@ import {
   ABSOLUTE_MAX_BYTES,
   GeminiColumnMapSchema,
   GeminiParseResponseSchema,
-  GeminiQuotaExceededError,
   GeminiSuggestedTemplateSchema,
   GeminiTimeoutError,
   GeminiTransientError,
@@ -261,8 +260,4 @@ export function createGeminiClient(options?: {
       }
     },
   };
-}
-
-export function isQuotaExhaustedError(err: unknown): err is GeminiQuotaExceededError {
-  return err instanceof GeminiQuotaExceededError;
 }

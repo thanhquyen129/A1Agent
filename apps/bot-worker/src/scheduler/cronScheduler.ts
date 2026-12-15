@@ -3,7 +3,7 @@ import { createLogger } from '../ops/logger.js';
 
 const log = createLogger('cron-scheduler');
 
-export interface CronSchedulerOptions {
+interface CronSchedulerOptions {
   /** Cron expressions, default 18:00 and 22:00 Asia/Ho_Chi_Minh. */
   schedules: string[];
   timezone?: string;

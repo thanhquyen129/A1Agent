@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 export const UserRoleEnum = z.enum(['staff', 'admin']);
 export type UserRole = z.infer<typeof UserRoleEnum>;

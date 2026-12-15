@@ -1,12 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
 
-export interface GenAiGenerateParams {
+interface GenAiGenerateParams {
   model: string;
   contents: unknown;
   config?: { responseMimeType?: string } | undefined;
 }
 
-export interface GenAiGenerateResult {
+interface GenAiGenerateResult {
   text: string;
   usageMetadata?:
     | {
@@ -17,7 +17,7 @@ export interface GenAiGenerateResult {
     | undefined;
 }
 
-export interface GenAiUploadedFile {
+interface GenAiUploadedFile {
   name: string;
   uri: string;
   state: string;

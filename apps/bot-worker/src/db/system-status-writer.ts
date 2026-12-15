@@ -4,7 +4,7 @@ import { getDailyBudgetCircuitBreaker } from '../ai/circuit-breaker.js';
 
 const log = createLogger('system-status');
 
-export interface SystemStatusSnapshot {
+interface SystemStatusSnapshot {
   status: string;
   zaloConnected: boolean;
   qrBase64?: string | null;

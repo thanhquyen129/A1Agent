@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 export const CargoTypeEnum = z.enum(['HTT', 'VUL', 'PER', 'GEN', 'OTHER', 'UNKNOWN']);
 export type CargoType = z.infer<typeof CargoTypeEnum>;

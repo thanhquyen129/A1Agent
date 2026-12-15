@@ -11,10 +11,7 @@ import {
 } from './services/firebase.js';
 
 // Sprint 4 P2: keep AdminBotPage (TemplateManager + heavy UI) out of entry chunk.
-const AdminBotPage = lazy(async () => {
-  const mod = await import('./pages/AdminBotPage.js');
-  return { default: mod.AdminBotPage };
-});
+const AdminBotPage = lazy(async () => import('./pages/AdminBotPage.js'));
 
 type View = 'dashboard' | 'admin';
 

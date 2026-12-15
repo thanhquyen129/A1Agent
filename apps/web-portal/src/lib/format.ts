@@ -11,7 +11,7 @@ export function formatWeightKg(kg: number): string {
   return `${text} kg`;
 }
 
-export function normalizeAwbSearch(input: string): string {
+function normalizeAwbSearch(input: string): string {
   return input.replace(/\s+/g, '').replace(/-/g, '').toLowerCase();
 }
 

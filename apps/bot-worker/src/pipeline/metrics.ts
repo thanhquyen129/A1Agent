@@ -1,4 +1,4 @@
-export interface WorkerMetricsSnapshot {
+interface WorkerMetricsSnapshot {
   messages_received_total: number;
   messages_ignored_total: number;
   regex_parse_hit_total: number;

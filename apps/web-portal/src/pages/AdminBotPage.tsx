@@ -18,7 +18,7 @@ interface AdminBotPageProps {
   onBack: () => void;
 }
 
-export function AdminBotPage({ user, onBack }: AdminBotPageProps) {
+export default function AdminBotPage({ user, onBack }: AdminBotPageProps) {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [groups, setGroups] = useState<MonitoredGroup[]>([]);
   const [error, setError] = useState<string | null>(null);

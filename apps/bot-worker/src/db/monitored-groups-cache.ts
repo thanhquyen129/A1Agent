@@ -3,7 +3,7 @@ import { createLogger } from '../ops/logger.js';
 
 const log = createLogger('monitored-groups-cache');
 
-export interface SnapshotUnsubscribe {
+interface SnapshotUnsubscribe {
   (): void;
 }
 

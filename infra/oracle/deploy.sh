@@ -19,6 +19,23 @@ PREV_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
 
 log() { echo "[deploy $(date -Iseconds)] $*"; }
 
+# Load production env (prefer .env.production — same name as setup-ubuntu / bot-worker / PM2)
+load_deploy_env() {
+  local candidate
+  for candidate in "${ROOT}/.env.production" "${ROOT}/.env"; do
+    if [[ -f "${candidate}" ]]; then
+      set -a
+      # shellcheck disable=SC1090
+      source "${candidate}"
+      set +a
+      log "Loaded env from ${candidate}"
+      return 0
+    fi
+  done
+  log "WARN: no .env.production or .env found — Telegram alerts may be skipped"
+  return 1
+}
+
 alert_telegram() {
   local msg="$1"
   if [[ -n "${TELEGRAM_BOT_TOKEN:-}" && -n "${TELEGRAM_ALERT_CHAT_ID:-}" ]]; then
@@ -30,6 +47,8 @@ alert_telegram() {
     log "TELEGRAM not configured — alert skipped: ${msg}"
   fi
 }
+
+load_deploy_env || true
 
 health_ok() {
   local body

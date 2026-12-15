@@ -5,7 +5,7 @@ export function todayIsoInHcm(base = new Date()): string {
   return base.toLocaleDateString('en-CA', { timeZone: HCM_TZ });
 }
 
-export function isoToDate(iso: string): Date {
+function isoToDate(iso: string): Date {
   const [y, m, d] = iso.split('-').map((p) => Number(p));
   return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
 }

@@ -28,15 +28,17 @@ export function toZcaAttachmentFilename(filename: string): `${string}.${string}`
   return `${base}.xlsx`;
 }
 
-export { mapZcaMessage } from './map-message.js';
-export type { ZcaFactory, ZcaLoginResult } from './types.js';
-
 const log = createLogger('zalo-client');
 
-export interface ZaloClientDeps {
+interface ZaloClientDeps {
   statusWriter: SystemStatusWriter;
   circuitBreaker?: OutboundCircuitBreaker;
   sendQueue?: SendQueue;
+  /**
+   * When true, sendMessage/sendFile skip the internal queue (caller owns rate-limit).
+   * Required for live bootstrap so CommandHandler + gateway share one SendQueue without deadlock.
+   */
+  deferOutboundQueue?: boolean;
   zcaFactory?: ZcaFactory;
   isGroupMonitored?: (groupId: string) => boolean;
 }
@@ -114,6 +116,13 @@ export class ZaloMessagingGateway implements IMessagingGateway {
     this.handler = handler;
   }
 
+  private runOutbound(job: () => Promise<string>): Promise<string> {
+    if (this.deps.deferOutboundQueue) {
+      return job();
+    }
+    return this.queue.enqueue(job);
+  }
+
   async sendMessage(groupId: string, text: string, quoteMsgId?: string): Promise<string> {
     if (this.circuit.isOpen()) {
       throw new Error('ZALO_SEND_CIRCUIT_OPEN');
@@ -122,7 +131,7 @@ export class ZaloMessagingGateway implements IMessagingGateway {
       throw new Error('Zalo API not initialized');
     }
     const api = this.api;
-    return this.queue.enqueue(async () => {
+    return this.runOutbound(async () => {
       try {
         const payload: { msg: string; quote?: unknown } = { msg: text };
         if (quoteMsgId) {
@@ -157,7 +166,7 @@ export class ZaloMessagingGateway implements IMessagingGateway {
     const safeName = toZcaAttachmentFilename(filename);
     const caption = `File Excel LSS Logistics: ${safeName}`;
 
-    return this.queue.enqueue(async () => {
+    return this.runOutbound(async () => {
       try {
         await api.sendMessage(
           {

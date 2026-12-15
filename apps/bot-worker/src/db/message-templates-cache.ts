@@ -7,7 +7,7 @@ import { createLogger } from '../ops/logger.js';
 
 const log = createLogger('message-templates-cache');
 
-export interface SnapshotUnsubscribe {
+interface SnapshotUnsubscribe {
   (): void;
 }
 

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { CargoTypeEnum, ParserSourceEnum, ShipmentStatusEnum } from './enums.js';
 
 export const RevisionSnapshotSchema = z.object({

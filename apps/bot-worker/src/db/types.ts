@@ -1,6 +1,6 @@
 import { type ShipmentRecord } from '@a1agent/shared';
 
-export interface ShipmentRevisionEntry {
+interface ShipmentRevisionEntry {
   modifiedAt: string;
   modifiedBy: string;
   action: 'CREATE' | 'UPDATE' | 'CANCEL';
@@ -15,12 +15,6 @@ export interface ShipmentDoc extends ShipmentRecord {
   senderName: string;
   attachmentUrls: string[];
   firestoreRevisionHistory: ShipmentRevisionEntry[];
-}
-
-export interface ProcessedMessageDoc {
-  sourceMessageId: string;
-  processedAt: string;
-  ttl: string;
 }
 
 export interface UpsertShipmentInput {

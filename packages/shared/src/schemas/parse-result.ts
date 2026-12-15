@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { ParseIntentEnum, ParserSourceEnum } from './enums.js';
 import { ShipmentRecordSchema } from './shipment.js';
 

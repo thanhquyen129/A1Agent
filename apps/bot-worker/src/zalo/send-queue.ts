@@ -2,9 +2,9 @@ import { createLogger } from '../ops/logger.js';
 
 const log = createLogger('zalo-send-queue');
 
-export type SendJob = () => Promise<string>;
+type SendJob = () => Promise<string>;
 
-export interface SendQueueOptions {
+interface SendQueueOptions {
   minJitterMs: number;
   maxJitterMs: number;
   maxPerMinute: number;

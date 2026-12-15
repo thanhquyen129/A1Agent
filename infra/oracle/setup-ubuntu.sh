@@ -85,6 +85,17 @@ mkdir -p "${APP_HOME}/data" "${APP_HOME}/logs" "${APP_HOME}/backups"
 chown -R "${APP_USER}:${APP_USER}" "${APP_HOME}"
 chmod 700 "${APP_HOME}/data"
 
+# --- Daily Firestore backup 02:00 Asia/Ho_Chi_Minh (defense-in-depth; bot-worker CronScheduler also runs this) ---
+BACKUP_CRON_LINE="0 2 * * * cd ${APP_HOME} && /usr/bin/node apps/bot-worker/dist/ops/backup-firestore-cli.js >> ${APP_HOME}/logs/backup.log 2>&1"
+CRON_TMP="$(mktemp)"
+crontab -u "${APP_USER}" -l 2>/dev/null | grep -v 'backup-firestore-cli' >"${CRON_TMP}" || true
+echo "${BACKUP_CRON_LINE}" >>"${CRON_TMP}"
+crontab -u "${APP_USER}" "${CRON_TMP}"
+rm -f "${CRON_TMP}"
+log "Installed system cron: Firestore backup at 02:00 Asia/Ho_Chi_Minh"
+
 log "Setup complete."
-log "Next: copy .env.production (chmod 600), then bash infra/oracle/deploy.sh v1.0.0"
+log "Next: copy .env.production from .env.example (chmod 600), set ZALO_SESSION_PATH=./data/zalo-session.enc"
+log "Then: bash infra/oracle/deploy.sh v1.0.0"
 log "Health endpoint must remain bound to 127.0.0.1:3099 only."
+log "Env file name MUST be .env.production (synced across setup-ubuntu.sh, deploy.sh, ecosystem.config.cjs, bot-worker)."

@@ -8,7 +8,7 @@ import {
 
 export { escapeRegexSpecialChars };
 
-export interface TemplateParseContext {
+interface TemplateParseContext {
   groupId: string;
   sourceMessageId: string;
   messageTimestamp?: Date | string | undefined;

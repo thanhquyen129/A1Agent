@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 const hex64 = z
   .string()
@@ -7,6 +7,7 @@ const hex64 = z
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    BOT_MODE: z.enum(['live', 'mock']).optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
@@ -30,7 +31,9 @@ const EnvSchema = z
     SESSION_ENCRYPTION_KEY: hex64.default(
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     ),
-    ZALO_SESSION_FILE: z.string().min(1).default('./data/zalo-session.enc'),
+    ZALO_SESSION_FILE: z.string().min(1).optional(),
+    /** Alias for ZALO_SESSION_FILE — preferred in Oracle runbook / setup scripts. */
+    ZALO_SESSION_PATH: z.string().min(1).optional(),
     ZALO_SEND_MIN_JITTER_MS: z.coerce.number().int().positive().default(1500),
     ZALO_SEND_MAX_JITTER_MS: z.coerce.number().int().positive().default(4000),
     ZALO_SEND_MAX_PER_MIN: z.coerce.number().int().positive().default(10),
@@ -53,6 +56,7 @@ const EnvSchema = z
     HEALTH_BIND_PORT: z.coerce.number().int().positive().default(3099),
 
     CRON_DAILY_REPORT_SCHEDULES: z.string().default('0 18 * * *,0 22 * * *'),
+    CRON_BACKUP_SCHEDULE: z.string().default('0 2 * * *'),
     DEFAULT_REPORT_GROUP_ID: z.string().optional(),
 
     TELEGRAM_BOT_TOKEN: z.string().optional(),
@@ -70,8 +74,11 @@ const EnvSchema = z
     const tier = raw.GEMINI_BILLING_TIER;
     const concurrency = raw.GEMINI_CONCURRENCY ?? (tier === 'paid_tier1' ? 3 : 1);
     const rpm = raw.GEMINI_RPM_LIMIT ?? (tier === 'paid_tier1' ? 30 : 4);
+    const sessionPath = raw.ZALO_SESSION_PATH ?? raw.ZALO_SESSION_FILE ?? './data/zalo-session.enc';
     return {
       ...raw,
+      ZALO_SESSION_FILE: sessionPath,
+      ZALO_SESSION_PATH: sessionPath,
       GEMINI_CONCURRENCY: concurrency,
       GEMINI_RPM_LIMIT: rpm,
       GOOGLE_DRIVE_CLIENT_ID: raw.GOOGLE_DRIVE_CLIENT_ID ?? raw.GDRIVE_CLIENT_ID,
@@ -104,4 +111,68 @@ export function getEnv(): BotEnv {
 
 export function resetEnvCacheForTests(): void {
   cached = undefined;
+}
+
+export type BotRuntimeMode = 'live' | 'mock';
+
+/**
+ * Resolve runtime mode:
+ * - production OR BOT_MODE=live → live (never silent mock)
+ * - BOT_MODE=mock only allowed when NODE_ENV !== 'production'
+ * - local default without flags → mock
+ */
+export function resolveBotMode(
+  env: Pick<BotEnv, 'NODE_ENV' | 'BOT_MODE'> = getEnv(),
+): BotRuntimeMode {
+  if (env.NODE_ENV === 'production' || env.BOT_MODE === 'live') {
+    return 'live';
+  }
+  if (env.BOT_MODE === 'mock') {
+    return 'mock';
+  }
+  // Explicit local default: mock for unit/dev without live credentials.
+  return 'mock';
+}
+
+const LIVE_REQUIRED_KEYS = [
+  'GEMINI_API_KEY',
+  'SESSION_ENCRYPTION_KEY',
+  'FIREBASE_PROJECT_ID',
+  'GOOGLE_DRIVE_CLIENT_ID',
+  'GOOGLE_DRIVE_CLIENT_SECRET',
+  'GOOGLE_DRIVE_REFRESH_TOKEN',
+  'GOOGLE_DRIVE_ROOT_FOLDER_ID',
+] as const;
+
+/**
+ * Fail-fast for live/production — never fall back to Mock when vars are missing.
+ */
+export function assertLiveEnv(env: BotEnv = getEnv()): void {
+  const missing: string[] = [];
+  for (const key of LIVE_REQUIRED_KEYS) {
+    const v = env[key];
+    if (typeof v !== 'string' || v.trim().length === 0 || v === 'test-key') {
+      missing.push(key);
+    }
+  }
+  const hasSa =
+    (typeof env.FIREBASE_SERVICE_ACCOUNT_BASE64 === 'string' &&
+      env.FIREBASE_SERVICE_ACCOUNT_BASE64.length > 0) ||
+    (typeof env.GOOGLE_APPLICATION_CREDENTIALS === 'string' &&
+      env.GOOGLE_APPLICATION_CREDENTIALS.length > 0);
+  if (!hasSa) {
+    missing.push('FIREBASE_SERVICE_ACCOUNT_BASE64|GOOGLE_APPLICATION_CREDENTIALS');
+  }
+  if (
+    env.SESSION_ENCRYPTION_KEY ===
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+  ) {
+    missing.push('SESSION_ENCRYPTION_KEY(non-default)');
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Live/production bootstrap refused — missing required env: ${missing.join(', ')}. ` +
+        `Refusing silent Mock fallback.`,
+    );
+  }
 }

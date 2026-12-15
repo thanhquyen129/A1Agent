@@ -4,7 +4,7 @@ import { emitTelegramAlert } from '../ops/telegram-alert.js';
 
 const log = createLogger('gemini-budget-cb');
 
-export type CircuitState = 'CLOSED' | 'OPEN';
+type CircuitState = 'CLOSED' | 'OPEN';
 
 export class DailyBudgetCircuitBreaker {
   private calls = 0;

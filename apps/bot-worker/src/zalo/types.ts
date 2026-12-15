@@ -40,7 +40,7 @@ export interface ZcaFactory {
   }) => Promise<ZcaLoginResult>;
 }
 
-export interface InboundAttachment {
+interface InboundAttachment {
   mediaUrl: string;
   mimeType: string;
   fileName?: string | undefined;

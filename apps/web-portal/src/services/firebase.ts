@@ -1,7 +1,7 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 const FirebaseEnvSchema = z.object({
   apiKey: z.string().min(1),
@@ -11,7 +11,7 @@ const FirebaseEnvSchema = z.object({
   messagingSenderId: z.string().min(1),
 });
 
-export type FirebaseConfigState =
+type FirebaseConfigState =
   | { kind: 'ready'; config: z.infer<typeof FirebaseEnvSchema> }
   | { kind: 'demo' }
   | { kind: 'misconfigured'; reason: string };

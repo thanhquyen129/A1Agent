@@ -6,7 +6,7 @@ import { createLogger } from '../ops/logger.js';
 
 const log = createLogger('firebase-admin');
 
-export interface FirebaseBundle {
+interface FirebaseBundle {
   app: App;
   db: Firestore;
 }
@@ -51,8 +51,4 @@ export function initFirebaseAdmin(): FirebaseBundle {
 
 export function getFirestoreDb(): Firestore {
   return initFirebaseAdmin().db;
-}
-
-export function resetFirebaseAdminForTests(): void {
-  bundle = undefined;
 }

@@ -10,7 +10,7 @@ import { type GeminiShipmentDraft } from '../ai/gemini-types.js';
 import { parseCargoType } from '../parsers/cargo-type.js';
 import { setOptional } from './optional.js';
 
-export interface DraftsToShipmentsParams {
+interface DraftsToShipmentsParams {
   drafts: GeminiShipmentDraft[];
   groupId: string;
   sourceMessageId: string;

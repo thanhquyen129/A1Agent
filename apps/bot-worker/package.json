@@ -22,7 +22,7 @@
     "pino": "^9.6.0",
     "sharp": "^0.35.6",
     "zca-js": "^2.4.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node-cron": "^4.6.0",

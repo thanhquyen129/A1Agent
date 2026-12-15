@@ -9,7 +9,7 @@ export interface IntentDetection {
   reason: string;
 }
 
-export interface DetectIntentOptions {
+interface DetectIntentOptions {
   /** When true, a reply edit without AWB can still resolve via quoted message. */
   hasQuoteMessage?: boolean;
 }

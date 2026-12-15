@@ -2,29 +2,27 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs", "infra/oracle/*.{js,cjs,ts,sh}"],
-      "project": ["scripts/**/*.mjs"]
+      "entry": ["scripts/*.mjs", "infra/oracle/*.{js,cjs,ts}"],
+      "project": ["scripts/**/*.mjs"],
+      "ignoreDependencies": ["@vitest/coverage-v8", "vitest"]
     },
     "packages/shared": {
-      "entry": ["src/index.ts", "src/excel/index.ts"],
+      "entry": ["src/index.ts", "src/excel/index.ts", "src/**/*.test.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/bot-worker": {
-      "entry": ["src/index.ts", "src/ops/backup-firestore-cli.ts"],
+      "entry": ["src/index.ts", "src/ops/backup-firestore-cli.ts", "src/**/*.test.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/web-portal": {
-      "entry": ["src/main.tsx", "index.html"],
-      "project": ["src/**/*.{ts,tsx}"]
+      "entry": [
+        "src/main.tsx",
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx"
+      ],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["tailwindcss"]
     }
   },
-  "ignore": [
-    "artifacts/**",
-    "docs/**",
-    "prompts/**",
-    "**/dist/**",
-    "**/*.test.ts",
-    "**/*.test.tsx"
-  ],
-  "ignoreDependencies": ["@types/*", "jszip"]
+  "ignoreDependencies": ["@types/*"]
 }

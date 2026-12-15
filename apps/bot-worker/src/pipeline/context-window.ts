@@ -1,4 +1,4 @@
-export interface BufferedMessage {
+interface BufferedMessage {
   sourceMessageId: string;
   groupId: string;
   senderId: string;
@@ -8,7 +8,7 @@ export interface BufferedMessage {
   attachmentBuffers: Array<{ buffer: Buffer; mimeType: string; fileName?: string }>;
 }
 
-export interface ContextWindowOptions {
+interface ContextWindowOptions {
   maxMessages?: number;
   windowMs?: number;
   now?: () => number;

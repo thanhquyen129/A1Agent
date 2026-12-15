@@ -24,12 +24,16 @@ module.exports = {
       kill_timeout: 16000,
       listen_timeout: 10000,
       time: true,
+      // bot-worker loads .env.production (fallback .env) at bootstrap when NODE_ENV=production.
+      // Keep file at repo root: ~/a1agent/.env.production (chmod 600). BOT_MODE=live is implied.
       env: {
         NODE_ENV: 'production',
+        BOT_MODE: 'live',
         TZ: 'Asia/Ho_Chi_Minh',
       },
       env_production: {
         NODE_ENV: 'production',
+        BOT_MODE: 'live',
         TZ: 'Asia/Ho_Chi_Minh',
       },
       error_file: path.join(root, 'logs/a1agent-worker-error.log'),

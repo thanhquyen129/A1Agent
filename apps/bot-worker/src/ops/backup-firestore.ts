@@ -3,15 +3,15 @@ import { createLogger } from './logger.js';
 
 const log = createLogger('backup-firestore');
 
-export const BACKUP_DRIVE_FOLDER_PARTS = ['A1Agent_Vault', '_Backups'] as const;
-export const BACKUP_RETENTION_DAYS = 30;
+const BACKUP_DRIVE_FOLDER_PARTS = ['A1Agent_Vault', '_Backups'] as const;
+const BACKUP_RETENTION_DAYS = 30;
 
-export interface BackupShipmentDoc {
+interface BackupShipmentDoc {
   id: string;
   data: Record<string, unknown>;
 }
 
-export interface BackupDriveApi {
+interface BackupDriveApi {
   ensureFolderPath(parts: string[]): Promise<string>;
   uploadFile(params: {
     parentId: string;
@@ -23,7 +23,7 @@ export interface BackupDriveApi {
   deleteFile?(fileId: string): Promise<void>;
 }
 
-export interface BackupFirestoreSource {
+interface BackupFirestoreSource {
   queryShipmentsUpdatedSince(sinceIso: string, limit: number): Promise<BackupShipmentDoc[]>;
 }
 

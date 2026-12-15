@@ -1,3 +1,5 @@
+import ExcelJS from 'exceljs';
+import sharp from 'sharp';
 import { DEFAULT_LSS_TEMPLATES } from '@a1agent/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -51,6 +53,42 @@ function inbound(
   };
 }
 
+async function makeJpegBuffer(label: string): Promise<Buffer> {
+  return sharp({
+    create: {
+      width: 320,
+      height: 240,
+      channels: 3,
+      background: { r: 240, g: 240, b: 245 },
+    },
+  })
+    .jpeg({ quality: 80 })
+    .toBuffer()
+    .then(async (buf) =>
+      sharp(buf)
+        .composite([
+          {
+            input: Buffer.from(
+              `<svg width="320" height="240"><text x="12" y="40" font-size="18" fill="#111">${label}</text></svg>`,
+            ),
+            top: 0,
+            left: 0,
+          },
+        ])
+        .jpeg()
+        .toBuffer(),
+    );
+}
+
+async function makeXlsxBuffer(rowLabel: string): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Hang');
+  ws.addRow(['AWB', 'Pieces', 'Weight', 'Note']);
+  ws.addRow(['809-20125081', 2, 20, rowLabel]);
+  const arr = await wb.xlsx.writeBuffer();
+  return Buffer.from(arr);
+}
+
 describe('Sprint 4 chaos drill (simulated)', () => {
   beforeEach(() => {
     resetEnvCacheForTests();
@@ -65,13 +103,26 @@ describe('Sprint 4 chaos drill (simulated)', () => {
     });
   });
 
-  it('Scenario 1: burst 40 messages — zero uncaught drops, heap stable', async () => {
+  it('Scenario 1: burst 40 messages — 40/40 persisted, 0 drop, RSS < 350MB', async () => {
     const repo = new MemoryShipmentRepository();
     const processor = new MessageProcessor({
       gemini: createGeminiQueue(
         createMockGeminiClient({
           parseFreeText: async () => ({ shipments: [] }),
           parseVision: async () => ({ shipments: [] }),
+          mapExcelColumns: async () => ({
+            awbNumber: 'AWB',
+            pieces: 'Pieces',
+            weightKg: 'Weight',
+            billName: null,
+            route: null,
+            flightNumber: null,
+            flightTime: null,
+            flightDate: null,
+            cargoType: null,
+            securityFeeVnd: null,
+            notes: 'Note',
+          }),
         }),
       ),
       repo,
@@ -80,28 +131,70 @@ describe('Sprint 4 chaos drill (simulated)', () => {
       memoryRepo: repo,
     });
 
-    const memBefore = process.memoryUsage().heapUsed;
+    const jpegBuffers = await Promise.all(
+      [0, 1, 2, 3, 4].map((n) => makeJpegBuffer(`chaos-img-${n}`)),
+    );
+    const xlsxBuffers = await Promise.all(
+      [0, 1, 2, 3, 4].map((n) => makeXlsxBuffer(`burst-xlsx-${n}`)),
+    );
+
+    const rssBefore = process.memoryUsage().rss;
     for (let i = 0; i < 40; i += 1) {
       if (i < 20) {
+        // 20 tin đúng mẫu
         await processor.process(inbound(i, makeCargoText(i)));
       } else if (i < 30) {
+        // 10 tin lệch mẫu / noise
         await processor.process(inbound(i, `tin lung tung ${i} không có vận đơn`));
       } else if (i < 35) {
-        // Simulate blurry-image traffic as free-text OCR fallback (avoid invalid sharp buffers in CI).
+        // 5 ảnh thật (sharp JPEG)
+        const buf = jpegBuffers[i - 30];
+        if (!buf) throw new Error('missing jpeg buffer');
         await processor.process(
-          inbound(i, `ảnh mờ vận đơn ${i} — cần đối chiếu thủ công, không đọc được AWB`),
+          inbound(i, `ảnh báo hàng ${i}`, [
+            {
+              mediaUrl: `https://example.invalid/chaos-${i}.jpg`,
+              mimeType: 'image/jpeg',
+              fileName: `chaos-${i}.jpg`,
+              buffer: buf,
+            },
+          ]),
         );
       } else {
-        // Excel-like chatter without binary preprocess — quota/path covered in attachment tests.
+        // 5 file .xlsx thật (exceljs)
+        const buf = xlsxBuffers[i - 35];
+        if (!buf) throw new Error('missing xlsx buffer');
         await processor.process(
-          inbound(i, `file excel đính kèm burst-${i}.xlsx (giả lập hàng đợi tải)`),
+          inbound(i, '', [
+            {
+              mediaUrl: `https://example.invalid/chaos-${i}.xlsx`,
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              fileName: `burst-${i}.xlsx`,
+              buffer: buf,
+            },
+          ]),
         );
       }
     }
-    const heapDeltaMb = (process.memoryUsage().heapUsed - memBefore) / (1024 * 1024);
-    expect(repo.processed.size).toBe(40);
-    expect(heapDeltaMb).toBeLessThan(250);
-  }, 120_000);
+
+    const rssAfter = process.memoryUsage().rss;
+    const rssMb = rssAfter / (1024 * 1024);
+    const saved = repo.processed.size;
+    // Evidence log for Sprint report / CA gate
+    // eslint-disable-next-line no-console
+    console.log(
+      JSON.stringify({
+        chaos_scenario: 1,
+        saved_ratio: `${saved}/40`,
+        zero_loss: saved === 40,
+        rss_mb: Math.round(rssMb * 10) / 10,
+        rss_delta_mb: Math.round(((rssAfter - rssBefore) / (1024 * 1024)) * 10) / 10,
+      }),
+    );
+
+    expect(saved).toBe(40);
+    expect(rssMb).toBeLessThan(350);
+  }, 180_000);
 
   it('Scenario 2: Gemini 429 storm → quota error surfaced, worker loop survives', async () => {
     const queue = createGeminiQueue(createAlways429Client());

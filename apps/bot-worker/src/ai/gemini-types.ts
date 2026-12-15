@@ -1,7 +1,7 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { CargoTypeEnum } from '@a1agent/shared';
 
-export const GeminiShipmentDraftSchema = z.object({
+const GeminiShipmentDraftSchema = z.object({
   billName: z.string().default(''),
   route: z.string().default(''),
   flightNumber: z.string().default(''),

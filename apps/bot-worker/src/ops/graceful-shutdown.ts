@@ -2,7 +2,7 @@ import { createLogger } from './logger.js';
 
 const log = createLogger('graceful-shutdown');
 
-export interface ShutdownHooks {
+interface ShutdownHooks {
   stopAccepting?: () => Promise<void> | void;
   drainQueues?: (timeoutMs: number) => Promise<void>;
   writeAudit?: () => Promise<void>;

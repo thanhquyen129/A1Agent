@@ -24,7 +24,7 @@ export interface PortalUser {
 
 const DEMO_SESSION_KEY = 'a1agent_demo_session';
 
-export function readDemoSession(): PortalUser | null {
+function readDemoSession(): PortalUser | null {
   try {
     const raw = sessionStorage.getItem(DEMO_SESSION_KEY);
     if (!raw) return null;
@@ -51,11 +51,11 @@ export function readDemoSession(): PortalUser | null {
   }
 }
 
-export function saveDemoSession(user: PortalUser): void {
+function saveDemoSession(user: PortalUser): void {
   sessionStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(user));
 }
 
-export function clearDemoSession(): void {
+function clearDemoSession(): void {
   sessionStorage.removeItem(DEMO_SESSION_KEY);
 }
 

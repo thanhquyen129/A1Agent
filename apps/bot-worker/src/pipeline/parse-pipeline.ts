@@ -32,9 +32,9 @@ import { parseWordAttachment, type WordParseParams } from './preprocessors/word.
 
 const log = createLogger('parse-pipeline');
 
-export type AttachmentKind = 'none' | 'excel' | 'word' | 'image' | 'pdf';
+type AttachmentKind = 'none' | 'excel' | 'word' | 'image' | 'pdf';
 
-export interface IncomingMessage {
+interface IncomingMessage {
   groupId: string;
   sourceMessageId: string;
   rawText: string;

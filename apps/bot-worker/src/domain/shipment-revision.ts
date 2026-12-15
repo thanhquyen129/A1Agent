@@ -15,7 +15,7 @@ function snapshotOf(record: ShipmentRecord): Record<string, unknown> {
   };
 }
 
-export interface ApplyUpdateInput {
+interface ApplyUpdateInput {
   existing: ShipmentRecord;
   detection: IntentDetection;
   sourceMessageId: string;

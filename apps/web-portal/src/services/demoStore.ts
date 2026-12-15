@@ -130,7 +130,7 @@ export const demoAllowedUsers: AllowedUser[] = [
   { email: 'staff@lsslogistics.vn', role: 'staff', displayName: 'Kế toán Demo', active: true },
 ];
 
-export let demoShipments: ShipmentRecord[] = buildDemoShipments(todayIsoInHcm());
+export const demoShipments: ShipmentRecord[] = buildDemoShipments(todayIsoInHcm());
 
 export const demoTemplates: MessageTemplate[] = DEFAULT_LSS_TEMPLATES.map((t) => ({ ...t }));
 
@@ -154,10 +154,6 @@ export const demoSystemStatus: SystemStatus = {
   geminiDailyTokenLimit: 1_500_000,
   budgetCircuitOpen: false,
 };
-
-export function resetDemoShipmentsForDate(iso: string): void {
-  demoShipments = buildDemoShipments(iso);
-}
 
 export function demoGroupName(groupId: string): string {
   return demoGroups.find((g) => g.groupId === groupId)?.groupName ?? groupId;

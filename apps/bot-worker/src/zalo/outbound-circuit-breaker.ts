@@ -3,7 +3,7 @@ import { emitTelegramAlert } from '../ops/telegram-alert.js';
 
 const log = createLogger('zalo-outbound-cb');
 
-export type OutboundCircuitState = 'CLOSED' | 'OPEN';
+type OutboundCircuitState = 'CLOSED' | 'OPEN';
 
 /**
  * Opens after 3 consecutive Zalo send/API failures within 60s → read-only ingest.

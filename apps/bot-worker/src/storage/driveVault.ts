@@ -3,7 +3,7 @@ import { getEnv } from '../config/env.js';
 
 const log = createLogger('drive-vault');
 
-export const ALLOWED_MIME_TYPES = new Set([
+const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'application/pdf',
@@ -11,7 +11,7 @@ export const ALLOWED_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
 
-export interface DriveUploadInput {
+interface DriveUploadInput {
   buffer: Buffer;
   mimeType: string;
   flightDate: string;
@@ -161,5 +161,3 @@ export class MockDriveVault implements DriveVault {
     return { ok: true, webViewLink: link, fileId: `mock-${this.files.length}`, errorCodes: [] };
   }
 }
-
-export { createGoogleApisDriveApi } from './drive-apis.js';

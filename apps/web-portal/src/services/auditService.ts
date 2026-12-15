@@ -3,7 +3,7 @@ import { collection, doc, setDoc } from 'firebase/firestore';
 
 import { getFirestoreDb, isDemoModeActive, isFirebaseConfigured } from './firebase.js';
 
-export interface WriteAuditInput {
+interface WriteAuditInput {
   actorEmail: string;
   action: string;
   entityType: AuditLog['entityType'];

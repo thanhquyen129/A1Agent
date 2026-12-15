@@ -13,7 +13,7 @@ import { runParsePipeline, type PipelineDeps } from './parse-pipeline.js';
 
 const log = createLogger('message-processor');
 
-export interface MessageProcessorDeps {
+interface MessageProcessorDeps {
   gemini: GeminiQueue;
   repo: IShipmentRepository;
   drive: DriveVault;
@@ -32,7 +32,7 @@ function guessAttachmentKind(mime?: string): 'none' | 'excel' | 'word' | 'image'
 }
 
 /** Extend inbound message with downloaded buffers (gateway helper). */
-export type InboundMessageWithBuffers = InboundMessage & {
+type InboundMessageWithBuffers = InboundMessage & {
   _buffers?: Buffer[];
 };
 

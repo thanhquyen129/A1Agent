@@ -3,7 +3,7 @@ import { createLogger } from './logger.js';
 
 const log = createLogger('telegram-alert');
 
-export type AlertSink = (message: string) => Promise<void>;
+type AlertSink = (message: string) => Promise<void>;
 
 const defaultSink: AlertSink = async (message: string) => {
   const env = getEnv();

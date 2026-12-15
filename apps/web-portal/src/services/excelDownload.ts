@@ -1,12 +1,12 @@
 import type { ShipmentRecord } from '@a1agent/shared';
 
-export interface DownloadedFile {
+interface DownloadedFile {
   filename: string;
   blob: Blob;
   mimeType: string;
 }
 
-export interface ExcelDownloadGroup {
+interface ExcelDownloadGroup {
   groupId: string;
   groupName: string;
   shipments: ShipmentRecord[];
