@@ -9,7 +9,7 @@
 - **Phiên bản báo cáo:** `v1`
 - **Thời gian hoàn thành:** `2026-12-15 ~18:10 +07`
 - **Git Branch:** `feat/sprint-4-production-hardening`
-- **Commit SHA cuối cùng:** `TIP_SHA_PLACEHOLDER` (điền sau commit tip; xem Phần F Drive evidence)
+- **Commit SHA cuối cùng:** `cb4e8bc3a0162fe2171a0c67f30d09dcabce7312d87addbe62fc6f1bacac0552` (implementation tip — gates xanh trên tree này; docs pin commit có thể theo sau)
 - **Pull Request / Tag:** PR chưa mở · **KHÔNG** gắn `v1.0.0` (chờ CA PASS)
 - **Điều kiện tiên quyết:** Sprint 3 `SPRINT_3_REPORT_v2` APPROVED (PASS); `feat/sprint-3-excel-and-web-portal` fast-forward merge vào `main` (tip docs `74515a0` / code tip `a9ff927` / report tip `109c95b`); nhánh Sprint 4 tạo từ `main`.
 
