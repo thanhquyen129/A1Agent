@@ -1,0 +1,28 @@
+{
+  "name": "@a1agent/bot-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@a1agent/shared": "workspace:*",
+    "@google/genai": "^1.0.0",
+    "exceljs": "^4.4.0",
+    "mammoth": "^1.8.0",
+    "p-queue": "^8.0.1",
+    "pino": "^9.6.0",
+    "sharp": "^0.33.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^2.1.8",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
