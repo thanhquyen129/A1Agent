@@ -2,12 +2,14 @@ import PQueue from 'p-queue';
 import { getEnv } from '../config/env.js';
 import { createLogger } from '../ops/logger.js';
 import { emitTelegramAlert } from '../ops/telegram-alert.js';
+import { DailyBudgetExceededError } from './circuit-breaker.js';
 import { type GeminiClient } from './gemini-client.js';
 import {
   GeminiQuotaExceededError,
   GeminiTransientError,
   type GeminiColumnMap,
   type GeminiParseResponse,
+  type GeminiSuggestedTemplate,
 } from './gemini-types.js';
 
 const log = createLogger('gemini-queue');
@@ -30,15 +32,16 @@ export interface GeminiQueue {
   parseVision(params: {
     prompt: string;
     mimeType: string;
-    base64Data: string;
+    data: Buffer;
   }): Promise<GeminiParseResponse>;
+  suggestTemplateFromSample(sampleMessage: string): Promise<Partial<GeminiSuggestedTemplate>>;
   readonly consecutive429: number;
 }
 
 export function createGeminiQueue(client: GeminiClient): GeminiQueue {
   const env = getEnv();
   const queue = new PQueue({
-    concurrency: 1,
+    concurrency: env.GEMINI_CONCURRENCY,
     interval: 60_000,
     intervalCap: env.GEMINI_RPM_LIMIT,
   });
@@ -57,6 +60,9 @@ export function createGeminiQueue(client: GeminiClient): GeminiQueue {
         return result;
       } catch (err) {
         lastError = err;
+        if (err instanceof DailyBudgetExceededError) {
+          throw err;
+        }
         if (err instanceof GeminiTransientError) {
           consecutive429 += 1;
           log.warn(
@@ -94,6 +100,11 @@ export function createGeminiQueue(client: GeminiClient): GeminiQueue {
     },
     parseVision(params) {
       return withRetry('parseVision', () => client.parseVision(params));
+    },
+    suggestTemplateFromSample(sampleMessage: string) {
+      return withRetry('suggestTemplateFromSample', () =>
+        client.suggestTemplateFromSample(sampleMessage),
+      );
     },
   };
 }

@@ -15,6 +15,26 @@ import { parseCargoType } from '../../parsers/cargo-type.js';
 
 const log = createLogger('excel-preprocessor');
 
+const HEADER_KEYWORDS = [
+  'awb',
+  'vận đơn',
+  'van don',
+  'số kiện',
+  'so kien',
+  'trọng lượng',
+  'trong luong',
+  'kg',
+  'tuyến',
+  'tuyen',
+  'khách hàng',
+  'khach hang',
+  'chuyến bay',
+  'chuyen bay',
+  'bill',
+  'ngày bay',
+  'ngay bay',
+];
+
 export interface ExcelParseParams {
   buffer: Buffer;
   groupId: string;
@@ -24,7 +44,8 @@ export interface ExcelParseParams {
   attachmentUrl?: string | undefined;
 }
 
-function cellToString(value: unknown): string {
+/** Exported for unit tests covering ExcelJS cell value shapes. */
+export function cellToString(value: unknown): string {
   if (value === null || value === undefined) {
     return '';
   }
@@ -53,34 +74,80 @@ function isZipXlsx(buffer: Buffer): boolean {
   );
 }
 
-async function readRows(buffer: Buffer): Promise<string[][]> {
+/** Score a row as likely header based on non-empty string cells + logistics keywords. */
+export function scoreHeaderRow(cells: string[]): number {
+  let score = 0;
+  for (const cell of cells) {
+    const t = cell.trim();
+    if (!t) continue;
+    score += 1;
+    const lower = t.toLowerCase();
+    if (HEADER_KEYWORDS.some((k) => lower.includes(k))) {
+      score += 3;
+    }
+  }
+  return score;
+}
+
+/** Detect header row index within first 10 rows (0-based). */
+export function detectHeaderRowIndex(rows: string[][]): number {
+  const limit = Math.min(10, rows.length);
+  let bestIdx = 0;
+  let bestScore = -1;
+  for (let i = 0; i < limit; i += 1) {
+    const score = scoreHeaderRow(rows[i] ?? []);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+async function readSheetRows(sheet: ExcelJS.Worksheet): Promise<string[][]> {
+  const rows: string[][] = [];
+  const lastRow = sheet.rowCount;
+  for (let r = 1; r <= lastRow; r += 1) {
+    const row = sheet.getRow(r);
+    const values = row.values;
+    if (!Array.isArray(values)) {
+      rows.push(['']);
+      continue;
+    }
+    const cells = values.slice(1).map((v) => cellToString(v));
+    rows.push(cells.length > 0 ? cells : ['']);
+  }
+  while (rows.length > 0 && (rows[rows.length - 1] ?? []).every((c) => c.trim().length === 0)) {
+    rows.pop();
+  }
+  return rows;
+}
+
+async function readAllSheets(buffer: Buffer): Promise<Array<{ name: string; rows: string[][] }>> {
   if (!isZipXlsx(buffer)) {
     const text = buffer.toString('utf8');
-    return text
+    const rows = text
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line.length > 0)
       .map((line) => line.split(',').map((c) => c.trim()));
+    return [{ name: 'csv', rows }];
   }
 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
-  const sheet = workbook.worksheets[0];
-  if (!sheet) {
-    return [];
+  const sheets: Array<{ name: string; rows: string[][] }> = [];
+  for (const sheet of workbook.worksheets) {
+    if (sheet.state === 'hidden' || sheet.state === 'veryHidden') {
+      continue;
+    }
+    const rows = await readSheetRows(sheet);
+    if (rows.length === 0) {
+      continue;
+    }
+    sheets.push({ name: sheet.name, rows });
   }
-  const rows: string[][] = [];
-  sheet.eachRow({ includeEmpty: false }, (row) => {
-    const values = row.values;
-    if (!Array.isArray(values)) {
-      return;
-    }
-    const cells = values.slice(1).map((v) => cellToString(v));
-    if (cells.some((c) => c.length > 0)) {
-      rows.push(cells);
-    }
-  });
-  return rows;
+  return sheets;
 }
 
 function pick(row: Record<string, string>, key: string | null): string {
@@ -158,27 +225,54 @@ function mapRowsWithColumns(
 }
 
 /**
- * Excel/CSV preprocessor: exceljs reads 100% of rows; Gemini receives header + <=4 sample rows only.
+ * Excel/CSV: multi-sheet, dynamic header detection (rows 1–10), Gemini maps <=4 sample rows only.
  */
 export async function parseExcelAttachment(params: ExcelParseParams): Promise<{
   shipments: ShipmentRecord[];
   sampleRowsSentToGemini: number;
   totalDataRows: number;
+  sheetsProcessed: number;
+  headerRowIndexes: number[];
 }> {
-  const rows = await readRows(params.buffer);
-  if (rows.length === 0) {
+  const sheets = await readAllSheets(params.buffer);
+  if (sheets.length === 0) {
     log.warn({ sourceMessageId: params.sourceMessageId }, 'excel_empty');
-    return { shipments: [], sampleRowsSentToGemini: 0, totalDataRows: 0 };
+    return {
+      shipments: [],
+      sampleRowsSentToGemini: 0,
+      totalDataRows: 0,
+      sheetsProcessed: 0,
+      headerRowIndexes: [],
+    };
   }
-  const header = rows[0] ?? [];
-  const dataRows = rows.slice(1);
-  const sample = dataRows.slice(0, 4);
-  const payload = JSON.stringify({ header, sampleRows: sample });
-  const columns = await params.gemini.mapExcelColumns(payload);
-  const shipments = mapRowsWithColumns(header, dataRows, columns, params);
+
+  const allShipments: ShipmentRecord[] = [];
+  let sampleSent = 0;
+  let totalData = 0;
+  const headerRowIndexes: number[] = [];
+
+  for (const sheet of sheets) {
+    const headerIdx = detectHeaderRowIndex(sheet.rows);
+    headerRowIndexes.push(headerIdx);
+    const header = sheet.rows[headerIdx] ?? [];
+    const dataRows = sheet.rows.slice(headerIdx + 1);
+    totalData += dataRows.length;
+    const sample = dataRows.slice(0, 4);
+    sampleSent = Math.max(sampleSent, sample.length);
+    const payload = JSON.stringify({
+      sheet: sheet.name,
+      header,
+      sampleRows: sample,
+    });
+    const columns = await params.gemini.mapExcelColumns(payload);
+    allShipments.push(...mapRowsWithColumns(header, dataRows, columns, params));
+  }
+
   return {
-    shipments,
-    sampleRowsSentToGemini: sample.length,
-    totalDataRows: dataRows.length,
+    shipments: allShipments,
+    sampleRowsSentToGemini: sampleSent,
+    totalDataRows: totalData,
+    sheetsProcessed: sheets.length,
+    headerRowIndexes,
   };
 }

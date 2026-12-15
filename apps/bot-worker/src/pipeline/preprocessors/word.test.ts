@@ -6,7 +6,7 @@ import { parseWordAttachment } from './word.js';
 
 vi.mock('mammoth', () => ({
   default: {
-    extractRawText: async () => ({ value: SAMPLE_05 }),
+    convertToHtml: async () => ({ value: `<p>${SAMPLE_05.replace(/\n/g, '<br/>')}</p>` }),
   },
 }));
 

@@ -1,0 +1,21 @@
+{
+  "intent": "CREATE_SHIPMENT",
+  "parserSource": "template",
+  "note": "flightDate taken from message body 'Báo hàng ngày 12/12/2026' despite messageTimestamp 2026-12-11T23:30+07",
+  "shipments": [
+    {
+      "flightDate": "2026-12-12",
+      "billName": "Netpost",
+      "route": "HAN-DAD",
+      "flightNumber": "9G905",
+      "flightTime": "05:45",
+      "awbNumber": "809-20129901",
+      "cargoType": "HTT",
+      "pieces": 12,
+      "weightKg": 150,
+      "securityFeeVnd": 0,
+      "status": "OK",
+      "parserSource": "template"
+    }
+  ]
+}

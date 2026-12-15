@@ -8,6 +8,7 @@ export type ShipmentStatus = z.infer<typeof ShipmentStatusEnum>;
 
 export const ParserSourceEnum = z.enum([
   'regex',
+  'template',
   'gemini_fast',
   'gemini_vision',
   'excel',

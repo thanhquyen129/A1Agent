@@ -10,10 +10,13 @@ describe('env config', () => {
       GEMINI_MODEL_FAST: 'fast-model',
       GEMINI_MODEL_VISION: 'vision-model',
       GEMINI_MODEL_FALLBACK: 'fallback-model',
+      GEMINI_BILLING_TIER: 'free',
     });
     expect(env.GEMINI_MODEL_FAST).toBe('fast-model');
     expect(env.GEMINI_RPM_LIMIT).toBe(4);
+    expect(env.GEMINI_CONCURRENCY).toBe(1);
     expect(env.GEMINI_MAX_RETRIES).toBe(3);
+    expect(env.GEMINI_MAX_DAILY_CALLS).toBe(500);
     expect(getEnv().GEMINI_MODEL_FAST).toBe('fast-model');
   });
 

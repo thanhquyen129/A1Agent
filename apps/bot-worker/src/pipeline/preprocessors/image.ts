@@ -76,7 +76,7 @@ export async function parseImageAttachment(params: ImageParseParams): Promise<Pa
   const geminiResponse = await params.gemini.parseVision({
     prompt,
     mimeType: optimized.mimeType,
-    base64Data: optimized.buffer.toString('base64'),
+    data: optimized.buffer,
   });
 
   const rawText = params.adjacentContext ?? '[image attachment]';

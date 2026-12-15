@@ -63,4 +63,59 @@ describe('image preprocessor — Sample 23', () => {
     expect(result.shipments[0]!.attachmentUrl).toBe('https://drive.example/file23');
     expect(result.parserSource).toBe('gemini_vision');
   });
+
+  it('reduces jpeg quality when optimized buffer still exceeds 1.5MB', async () => {
+    const width = 3200;
+    const height = 3200;
+    const raw = Buffer.alloc(width * height * 3);
+    for (let i = 0; i < raw.length; i += 1) {
+      raw[i] = (i * 17 + 31) % 256;
+    }
+    const noisy = await sharp(raw, { raw: { width, height, channels: 3 } })
+      .png()
+      .toBuffer();
+    const optimized = await optimizeImageForVision(noisy);
+    expect(optimized.buffer.byteLength).toBeLessThanOrEqual(Math.floor(1.5 * 1024 * 1024));
+  });
+
+  it('rejects oversized image and parses without adjacent context', async () => {
+    await expect(
+      parseImageAttachment({
+        buffer: Buffer.alloc(25 * 1024 * 1024, 1),
+        groupId: 'g1',
+        sourceMessageId: 'big',
+        gemini: createMockGeminiQueue(),
+      }),
+    ).rejects.toThrow(/MAX_ATTACHMENT_MB/);
+
+    const small = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: { r: 10, g: 10, b: 10 } },
+    })
+      .png()
+      .toBuffer();
+    const result = await parseImageAttachment({
+      buffer: small,
+      groupId: 'g1',
+      sourceMessageId: 'img2',
+      gemini: createMockGeminiQueue({
+        parseVision: async () => ({
+          shipments: [
+            {
+              billName: 'X',
+              route: 'HAN-DAD',
+              flightNumber: '9G1',
+              flightTime: '01:00',
+              flightDate: '2026-12-11',
+              awbNumber: '809-20127777',
+              cargoType: 'HTT',
+              pieces: 1,
+              weightKg: 1,
+              securityFeeVnd: 0,
+            },
+          ],
+        }),
+      }),
+    });
+    expect(result.rawText).toBe('[image attachment]');
+  });
 });

@@ -1,4 +1,10 @@
-import { type ParseResult, type ShipmentRecord } from '@a1agent/shared';
+import {
+  DEFAULT_LSS_TEMPLATES,
+  type MessageTemplate,
+  type ParseResult,
+  type ShipmentRecord,
+} from '@a1agent/shared';
+import { DailyBudgetExceededError } from '../ai/circuit-breaker.js';
 import { type GeminiQueue } from '../ai/gemini-queue.js';
 import { GeminiQuotaExceededError } from '../ai/gemini-types.js';
 import {
@@ -11,6 +17,11 @@ import { emitTelegramAlert } from '../ops/telegram-alert.js';
 import { detectIntent } from '../parsers/intent-detector.js';
 import { isNoiseMessage } from '../parsers/noise-filter.js';
 import { parseWithRegex, type RegexParseContext } from '../parsers/regex-parser.js';
+import {
+  buildFewShotPromptSection,
+  parseWithTemplates,
+  selectFewShotTemplates,
+} from '../parsers/template-parser.js';
 import { buildDraftMapperParams, draftsToShipments } from './gemini-draft-mapper.js';
 import { buildNeedsCheckParams, needsCheckFallback } from './needs-check.js';
 import { setOptional } from './optional.js';
@@ -38,6 +49,7 @@ export interface IncomingMessage {
 
 export interface PipelineDeps {
   gemini: GeminiQueue;
+  templates?: MessageTemplate[];
   findByAwb?: (key: {
     groupId: string;
     flightDate: string;
@@ -50,9 +62,18 @@ export interface PipelineDeps {
 async function parseFreeFormWithGemini(
   msg: IncomingMessage,
   gemini: GeminiQueue,
+  templates: MessageTemplate[],
 ): Promise<ParseResult> {
+  const fewShot = selectFewShotTemplates(msg.groupId, templates, 3);
+  const fewShotSection = buildFewShotPromptSection(fewShot);
   const response = await gemini.parseFreeText(
-    `Parse Vietnamese air-cargo Zalo message into JSON {shipments:[...]}.\nMessage:\n${msg.rawText}`,
+    [
+      'Parse Vietnamese air-cargo Zalo message into JSON {shipments:[...]}.',
+      fewShotSection,
+      `Message:\n${msg.rawText}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   );
   const shipments = draftsToShipments(
     buildDraftMapperParams({
@@ -244,6 +265,18 @@ export async function runParsePipeline(
       };
     }
 
+    const templates = deps.templates ?? DEFAULT_LSS_TEMPLATES;
+    const templateResult = parseWithTemplates({
+      groupId: msg.groupId,
+      sourceMessageId: msg.sourceMessageId,
+      rawText: msg.rawText,
+      messageTimestamp: msg.messageTimestamp,
+      templates,
+    });
+    if (templateResult) {
+      return mergeIfNeeded(templateResult, deps);
+    }
+
     const regexCtx: RegexParseContext = {
       groupId: msg.groupId,
       sourceMessageId: msg.sourceMessageId,
@@ -252,28 +285,10 @@ export async function runParsePipeline(
     setOptional(regexCtx, 'messageTimestamp', msg.messageTimestamp);
     const regexResult = parseWithRegex(regexCtx);
     if (regexResult) {
-      if (deps.findByAwb) {
-        const merged: ShipmentRecord[] = [];
-        for (const incoming of regexResult.shipments) {
-          const existing = deps.findByAwb({
-            groupId: incoming.groupId,
-            flightDate: incoming.flightDate,
-            awbNumber: incoming.awbNumber,
-          });
-          const { record } = upsertByAwb({ existing, incoming });
-          merged.push(record);
-        }
-        const anyUpdated = merged.some((s) => s.status === 'UPDATED');
-        return {
-          ...regexResult,
-          intent: anyUpdated ? 'UPDATE_SHIPMENT' : 'CREATE_SHIPMENT',
-          shipments: merged,
-        };
-      }
-      return regexResult;
+      return mergeIfNeeded(regexResult, deps);
     }
 
-    return await parseFreeFormWithGemini(msg, deps.gemini);
+    return await parseFreeFormWithGemini(msg, deps.gemini, templates);
   } catch (err) {
     log.error(
       {
@@ -283,6 +298,22 @@ export async function runParsePipeline(
       },
       'parse_pipeline_error',
     );
+
+    if (err instanceof DailyBudgetExceededError) {
+      await emitTelegramAlert(
+        `A1Agent: AI_DAILY_BUDGET_EXCEEDED for message ${msg.sourceMessageId}`,
+      );
+      return needsCheckFallback(
+        buildNeedsCheckParams({
+          groupId: msg.groupId,
+          sourceMessageId: msg.sourceMessageId,
+          rawText: msg.rawText,
+          reason: 'AI_DAILY_BUDGET_EXCEEDED',
+          messageTimestamp: msg.messageTimestamp,
+          attachmentUrl: msg.attachmentUrl,
+        }),
+      );
+    }
 
     if (err instanceof GeminiQuotaExceededError) {
       await emitTelegramAlert(
@@ -311,4 +342,26 @@ export async function runParsePipeline(
       }),
     );
   }
+}
+
+function mergeIfNeeded(result: ParseResult, deps: PipelineDeps): ParseResult {
+  if (!deps.findByAwb) {
+    return result;
+  }
+  const merged: ShipmentRecord[] = [];
+  for (const incoming of result.shipments) {
+    const existing = deps.findByAwb({
+      groupId: incoming.groupId,
+      flightDate: incoming.flightDate,
+      awbNumber: incoming.awbNumber,
+    });
+    const { record } = upsertByAwb({ existing, incoming });
+    merged.push(record);
+  }
+  const anyUpdated = merged.some((s) => s.status === 'UPDATED');
+  return {
+    ...result,
+    intent: anyUpdated ? 'UPDATE_SHIPMENT' : result.intent,
+    shipments: merged,
+  };
 }

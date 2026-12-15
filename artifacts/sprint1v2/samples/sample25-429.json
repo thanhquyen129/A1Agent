@@ -1,0 +1,14 @@
+{
+  "intent": "NEEDS_CHECK",
+  "parserSource": "manual",
+  "shipments": [
+    {
+      "awbNumber": "NEEDS_CHECK-s25",
+      "status": "NEEDS_CHECK",
+      "checkReasons": ["AI_QUOTA_EXCEEDED_MANUAL_REVIEW"],
+      "parserSource": "manual"
+    }
+  ],
+  "warnings": ["AI_QUOTA_EXCEEDED_MANUAL_REVIEW"],
+  "note": "Gemini 429 storm exhausted retries -> NEEDS_CHECK + Telegram alert"
+}

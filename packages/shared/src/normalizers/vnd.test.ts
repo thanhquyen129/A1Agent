@@ -27,4 +27,10 @@ describe('parseVndAmount (Sample 07)', () => {
   it('handles decimal-like single separator', () => {
     expect(parseVndAmount('200,5')).toBe(201);
   });
+
+  it('covers currency-stripped empty and thousands-style single separator', () => {
+    expect(parseVndAmount('đồng')).toBe(0);
+    expect(parseVndAmount('1,200')).toBe(1_200);
+    expect(parseVndAmount('abc')).toBe(0);
+  });
 });

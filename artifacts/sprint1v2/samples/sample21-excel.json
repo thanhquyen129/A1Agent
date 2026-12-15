@@ -1,0 +1,16 @@
+{
+  "intent": "CREATE_SHIPMENT",
+  "parserSource": "excel",
+  "note": "Multi-row Excel: Gemini maps <=4 sample rows; remaining rows mapped in TypeScript (0 token)",
+  "sampleRowsSentToGemini": 4,
+  "shipmentsExample": [
+    {
+      "awbNumber": "809-20121000",
+      "pieces": 1,
+      "weightKg": 10,
+      "flightDate": "2026-12-11",
+      "parserSource": "excel"
+    }
+  ],
+  "totalDataRows": 50
+}

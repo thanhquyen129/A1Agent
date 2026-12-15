@@ -23,4 +23,9 @@ describe('parsePiecesAndWeight (Sample 08)', () => {
   it('parses pieces-only line', () => {
     expect(parsePiecesAndWeight('05 kiện (chưa cân xong)')).toEqual({ pieces: 5, weightKg: 0 });
   });
+
+  it('parses weight-only and undefined input', () => {
+    expect(parsePiecesAndWeight(undefined)).toBeNull();
+    expect(parsePiecesAndWeight('106.5 kg only')).toEqual({ pieces: 0, weightKg: 106.5 });
+  });
 });

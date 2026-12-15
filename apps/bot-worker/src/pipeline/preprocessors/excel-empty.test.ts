@@ -19,6 +19,21 @@ describe('excel empty / csv path', () => {
     expect(result.totalDataRows).toBe(0);
   });
 
+  it('returns empty metrics for workbook with only blank worksheet', async () => {
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('Blank');
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const result = await parseExcelAttachment({
+      buffer,
+      groupId: 'g1',
+      sourceMessageId: 'blank-wb',
+      gemini: createMockGeminiQueue(),
+    });
+    expect(result.sheetsProcessed).toBe(0);
+    expect(result.headerRowIndexes).toEqual([]);
+  });
+
   it('parses csv rows without xlsx zip header', async () => {
     const csv = [
       'AWB,Kiện,Kg,Ngày bay,Bill',

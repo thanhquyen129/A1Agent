@@ -1,0 +1,29 @@
+{
+  "intent": "CREATE_SHIPMENT",
+  "shipments": [
+    {
+      "groupId": "preview",
+      "flightDate": "2026-12-11",
+      "billName": "Netpost",
+      "route": "HAN-DAD",
+      "flightNumber": "9G905",
+      "flightTime": "05:45",
+      "awbNumber": "809-20125081",
+      "cargoType": "HTT",
+      "pieces": 9,
+      "weightKg": 106,
+      "securityFeeVnd": 200000,
+      "status": "OK",
+      "checkReasons": [],
+      "parserSource": "template",
+      "rawText": "Báo hàng ngày 11/12/2026\nBill : Netpost\nChặng: HAN-DAD\nChuyến bay: 9G905\nGiờ bay: 05:45\nSố vận đơn: 809-2012 5081\nLoại hàng: HTT\nSố kiện bay: 09 kiện= 106kg\n(200k an ninh)",
+      "sourceMessageId": "preview",
+      "revisionHistory": [],
+      "matchedTemplateId": "11111111-1111-4111-8111-111111111111"
+    }
+  ],
+  "parserSource": "template",
+  "rawText": "Báo hàng ngày 11/12/2026\nBill : Netpost\nChặng: HAN-DAD\nChuyến bay: 9G905\nGiờ bay: 05:45\nSố vận đơn: 809-2012 5081\nLoại hàng: HTT\nSố kiện bay: 09 kiện= 106kg\n(200k an ninh)",
+  "warnings": [],
+  "confidence": 0.9
+}

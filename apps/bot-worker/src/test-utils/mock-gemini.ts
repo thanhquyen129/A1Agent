@@ -4,17 +4,24 @@ import {
   GeminiTransientError,
   type GeminiColumnMap,
   type GeminiParseResponse,
+  type GeminiSuggestedTemplate,
 } from '../ai/gemini-types.js';
+import { type IGenAiSdkAdapter } from '../ai/genai-sdk-adapter.js';
 
-export function createMockGeminiClient(handlers: {
-  parseFreeText?: (prompt: string) => Promise<GeminiParseResponse>;
-  mapExcelColumns?: (payload: string) => Promise<GeminiColumnMap>;
-  parseVision?: (params: {
-    prompt: string;
-    mimeType: string;
-    base64Data: string;
-  }) => Promise<GeminiParseResponse>;
-}): GeminiClient {
+export function createMockGeminiClient(
+  handlers: {
+    parseFreeText?: (prompt: string) => Promise<GeminiParseResponse>;
+    mapExcelColumns?: (payload: string) => Promise<GeminiColumnMap>;
+    parseVision?: (params: {
+      prompt: string;
+      mimeType: string;
+      data: Buffer;
+    }) => Promise<GeminiParseResponse>;
+    suggestTemplateFromSample?: (
+      sampleMessage: string,
+    ) => Promise<Partial<GeminiSuggestedTemplate>>;
+  } = {},
+): GeminiClient {
   return {
     parseFreeText:
       handlers.parseFreeText ??
@@ -41,6 +48,26 @@ export function createMockGeminiClient(handlers: {
       (async () => ({
         shipments: [],
       })),
+    suggestTemplateFromSample:
+      handlers.suggestTemplateFromSample ??
+      (async () => ({
+        name: 'Suggested',
+        fieldAliases: {
+          flightDate: ['Ngày'],
+          billName: ['Bill'],
+          route: ['Chặng'],
+          flightNumber: ['Chuyến bay'],
+          flightTime: ['Giờ bay'],
+          awbNumber: ['AWB'],
+          cargoType: ['Loại hàng'],
+          piecesAndWeight: [],
+          piecesOnly: ['Số kiện'],
+          weightOnly: ['Trọng lượng'],
+          securityFeeKeywords: [],
+          note: [],
+        },
+        defaults: {},
+      })),
   };
 }
 
@@ -61,5 +88,34 @@ export function createAlways429Client(): GeminiClient {
     async parseVision() {
       throw new GeminiTransientError('Gemini HTTP 429', 429);
     },
+    async suggestTemplateFromSample() {
+      throw new GeminiTransientError('Gemini HTTP 429', 429);
+    },
+  };
+}
+
+export function createMockSdkAdapter(overrides: Partial<IGenAiSdkAdapter> = {}): IGenAiSdkAdapter {
+  return {
+    generateContent:
+      overrides.generateContent ??
+      (async () => ({
+        text: JSON.stringify({ shipments: [] }),
+        usageMetadata: { totalTokenCount: 10 },
+      })),
+    uploadFile:
+      overrides.uploadFile ??
+      (async () => ({
+        name: 'files/mock-1',
+        uri: 'files/mock-1',
+        state: 'PROCESSING',
+      })),
+    getFile:
+      overrides.getFile ??
+      (async (name) => ({
+        name,
+        uri: name,
+        state: 'ACTIVE',
+      })),
+    deleteFile: overrides.deleteFile ?? (async () => undefined),
   };
 }

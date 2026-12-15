@@ -61,4 +61,20 @@ describe('gemini queue', () => {
     await expect(queue.parseFreeText('x')).rejects.toBeInstanceOf(GeminiQuotaExceededError);
     vi.restoreAllMocks();
   });
+
+  it('delegates mapExcelColumns / parseVision / suggestTemplateFromSample', async () => {
+    const queue = createGeminiQueue(createMockGeminiClient({}));
+
+    const cols = await queue.mapExcelColumns('{}');
+    expect(cols.awbNumber).toBe('AWB');
+    const vision = await queue.parseVision({
+      prompt: 'p',
+      mimeType: 'image/jpeg',
+      data: Buffer.from('x'),
+    });
+    expect(vision.shipments).toEqual([]);
+    const suggested = await queue.suggestTemplateFromSample('Bill: X');
+    expect(suggested.name).toBe('Suggested');
+    expect(queue.consecutive429).toBe(0);
+  });
 });

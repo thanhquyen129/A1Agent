@@ -1,0 +1,16 @@
+
+> a1agent@0.1.0 typecheck F:\code\A1Agent
+> pnpm --filter @a1agent/shared build && pnpm -r --if-present run typecheck
+
+
+> @a1agent/shared@0.1.0 build F:\code\A1Agent\packages\shared
+> tsc -p tsconfig.json
+
+Scope: 3 of 4 workspace projects
+packages/shared typecheck$ tsc -p tsconfig.json --noEmit
+packages/shared typecheck: Done
+apps/bot-worker typecheck$ tsc -p tsconfig.json --noEmit
+apps/web-portal typecheck$ tsc -p tsconfig.json --noEmit
+apps/web-portal typecheck: Done
+apps/bot-worker typecheck: Done
+EXIT_CODE=0

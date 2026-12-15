@@ -1,0 +1,21 @@
+{
+  "intent": "CREATE_SHIPMENT",
+  "parserSource": "gemini_fast",
+  "note": "Free-form partner labels miss template/regex; few-shot + Gemini Fast path",
+  "shipments": [
+    {
+      "flightDate": "2026-12-11",
+      "billName": "Netpost",
+      "route": "HAN-DAD",
+      "flightNumber": "9G905",
+      "flightTime": "05:45",
+      "awbNumber": "809-20126677",
+      "cargoType": "VUL",
+      "pieces": 6,
+      "weightKg": 74,
+      "securityFeeVnd": 250000,
+      "status": "OK",
+      "parserSource": "gemini_fast"
+    }
+  ]
+}

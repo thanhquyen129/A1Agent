@@ -14,7 +14,7 @@ beforeAll(() => {
 
 describe('pdf preprocessor — Sample 24', () => {
   it('validates size and returns shipments with attachmentUrl', async () => {
-    const buffer = Buffer.from('%PDF-1.4 fake multi-page cargo awb');
+    const buffer = Buffer.from('%PDF-1.4\nfake multi-page cargo awb\n/Type /Page\n');
     const gemini = createMockGeminiQueue({
       parseVision: async () => ({
         shipments: [

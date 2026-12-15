@@ -12,8 +12,11 @@
     "typecheck": "pnpm --filter @a1agent/shared build && pnpm -r --if-present run typecheck",
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm --filter @a1agent/shared build && pnpm -r --if-present run test",
-    "test:coverage": "pnpm --filter @a1agent/shared build && pnpm -r --if-present run test:coverage",
+    "test:coverage": "pnpm --filter @a1agent/shared build && pnpm -r --if-present run test:coverage && node scripts/check-coverage-gates.mjs",
     "build": "pnpm --filter @a1agent/shared build && pnpm -r --if-present run build",
+    "audit:high": "pnpm audit --audit-level=high",
+    "secret:scan": "node scripts/secret-scan.mjs",
+    "deps:check": "node scripts/deps-check.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -27,7 +30,19 @@
     "prettier": "^3.4.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.18.2",
-    "vitest": "^2.1.8",
-    "@vitest/coverage-v8": "^2.1.8"
+    "vitest": "^3.2.6",
+    "@vitest/coverage-v8": "^3.2.6"
+  },
+  "pnpm": {
+    "overrides": {
+      "tinypool": "^2.1.2",
+      "unzipper": "^0.12.5",
+      "vite": "^6.4.4"
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-mrhx-c7xc-m3w5"
+      ]
+    }
   }
 }

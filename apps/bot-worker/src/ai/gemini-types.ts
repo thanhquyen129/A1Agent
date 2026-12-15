@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { CargoTypeEnum } from '@a1agent/shared';
 
-/** Structured JSON schema expected from Gemini Fast / Vision for free-form cargo text. */
 export const GeminiShipmentDraftSchema = z.object({
   billName: z.string().default(''),
   route: z.string().default(''),
@@ -41,6 +40,33 @@ export const GeminiColumnMapSchema = z.object({
 });
 export type GeminiColumnMap = z.infer<typeof GeminiColumnMapSchema>;
 
+export const GeminiSuggestedTemplateSchema = z.object({
+  name: z.string().min(1),
+  fieldAliases: z.object({
+    flightDate: z.array(z.string()).min(1),
+    billName: z.array(z.string()).min(1),
+    route: z.array(z.string()).min(1),
+    flightNumber: z.array(z.string()).min(1),
+    flightTime: z.array(z.string()).min(1),
+    awbNumber: z.array(z.string()).min(1),
+    cargoType: z.array(z.string()).min(1),
+    piecesAndWeight: z.array(z.string()).default([]),
+    piecesOnly: z.array(z.string()).default([]),
+    weightOnly: z.array(z.string()).default([]),
+    securityFeeKeywords: z.array(z.string()).default([]),
+    note: z.array(z.string()).default([]),
+  }),
+  defaults: z
+    .object({
+      billName: z.string().optional(),
+      route: z.string().optional(),
+      cargoType: z.string().optional(),
+    })
+    .default({}),
+  aiHint: z.string().optional(),
+});
+export type GeminiSuggestedTemplate = z.infer<typeof GeminiSuggestedTemplateSchema>;
+
 export class GeminiQuotaExceededError extends Error {
   readonly code = 'AI_QUOTA_EXCEEDED_MANUAL_REVIEW' as const;
 
@@ -59,3 +85,13 @@ export class GeminiTransientError extends Error {
     this.name = 'GeminiTransientError';
   }
 }
+
+export class GeminiTimeoutError extends Error {
+  constructor(message = 'Gemini request timed out') {
+    super(message);
+    this.name = 'GeminiTimeoutError';
+  }
+}
+
+export const INLINE_DATA_MAX_BYTES = 4 * 1024 * 1024;
+export const ABSOLUTE_MAX_BYTES = 20 * 1024 * 1024;

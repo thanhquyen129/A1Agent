@@ -1,0 +1,6 @@
+a1agent: 0 runtime deps
+@a1agent/shared: 1 runtime deps
+@a1agent/bot-worker: 8 runtime deps
+@a1agent/web-portal: 3 runtime deps
+DEPS CHECK PASS — dependency manifests look sane (full knip deferred to Sprint 4 CI)
+EXIT_CODE=0

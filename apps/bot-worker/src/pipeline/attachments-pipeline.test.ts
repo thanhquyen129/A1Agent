@@ -6,8 +6,8 @@ import { runParsePipeline } from './parse-pipeline.js';
 
 vi.mock('mammoth', () => ({
   default: {
-    extractRawText: async () => ({
-      value: 'Không có vận đơn chuẩn ở đây',
+    convertToHtml: async () => ({
+      value: '<p>Không có vận đơn chuẩn ở đây</p>',
     }),
   },
 }));
@@ -95,7 +95,7 @@ describe('pipeline attachment routes', () => {
         sourceMessageId: 'att_pdf',
         rawText: 'pdf',
         attachmentKind: 'pdf',
-        attachmentBuffer: Buffer.from('%PDF'),
+        attachmentBuffer: Buffer.from('%PDF-1.4\n% mock pdf'),
         attachmentUrl: 'https://drive.example/a.pdf',
       },
       {

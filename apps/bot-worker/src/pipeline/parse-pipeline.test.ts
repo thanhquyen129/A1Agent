@@ -4,6 +4,8 @@ import { createGeminiQueue } from '../ai/gemini-queue.js';
 import { loadEnv, resetEnvCacheForTests } from '../config/env.js';
 import { setAlertSinkForTests } from '../ops/telegram-alert.js';
 import { SAMPLE_01, SAMPLE_11, SAMPLE_15, SAMPLE_16 } from '../test-utils/fixtures.js';
+// SAMPLE_15 = reply edit text used when AWB missing in store
+
 import { createMemoryStore } from '../test-utils/memory-store.js';
 import { createAlways429Client, createMockGeminiQueue } from '../test-utils/mock-gemini.js';
 import { runParsePipeline } from './parse-pipeline.js';
@@ -208,5 +210,65 @@ Số kiện bay: 09 kiện= 106kg
       rawText: SAMPLE_01,
     })!.shipments[0]! as ShipmentRecord;
     expect(original.revisionHistory).toEqual([]);
+  });
+
+  it('UPDATE_SHIPMENT without matching AWB -> NEEDS_CHECK', async () => {
+    const result = await runParsePipeline(
+      {
+        groupId: 'g1',
+        sourceMessageId: 'upd-miss',
+        rawText: 'Sửa bill 809-2012 9999 thành 10 kiện = 118kg, 250k an ninh',
+        quotedMessageId: 'missing',
+      },
+      { gemini: createMockGeminiQueue(), findByAwb: () => undefined },
+    );
+    expect(result.intent).toBe('NEEDS_CHECK');
+    expect(result.shipments[0]?.checkReasons.some((r) => /không tìm thấy AWB/i.test(r))).toBe(true);
+  });
+
+  it('template path + mergeIfNeeded upsert + generic error fallback', async () => {
+    const templated = await runParsePipeline(
+      {
+        groupId: 'g1',
+        sourceMessageId: 'tpl1',
+        rawText: SAMPLE_01,
+        messageTimestamp: '2026-12-11T10:00:00+07:00',
+      },
+      { gemini: createMockGeminiQueue() },
+    );
+    expect(templated.parserSource).toBe('template');
+    expect(templated.shipments[0]?.matchedTemplateId).toBeTruthy();
+
+    const store = createMemoryStore([templated.shipments[0]!]);
+    const merged = await runParsePipeline(
+      {
+        groupId: 'g1',
+        sourceMessageId: 'tpl2',
+        rawText: SAMPLE_01,
+        messageTimestamp: '2026-12-11T10:00:00+07:00',
+      },
+      { gemini: createMockGeminiQueue(), findByAwb: store.findByAwb },
+    );
+    expect(merged.intent === 'CREATE_SHIPMENT' || merged.intent === 'UPDATE_SHIPMENT').toBe(true);
+
+    const boom = await runParsePipeline(
+      {
+        groupId: 'g1',
+        sourceMessageId: 'boom',
+        rawText: SAMPLE_11,
+      },
+      {
+        gemini: {
+          ...createMockGeminiQueue(),
+          parseFreeText: async () => {
+            throw new Error('unexpected_pipeline_boom');
+          },
+        },
+      },
+    );
+    expect(boom.intent).toBe('NEEDS_CHECK');
+    expect(boom.shipments[0]?.checkReasons.some((r) => /unexpected_pipeline_boom/.test(r))).toBe(
+      true,
+    );
   });
 });

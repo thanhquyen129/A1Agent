@@ -30,6 +30,7 @@ export const ShipmentRecordSchema = z.object({
   attachmentUrl: z.string().optional(),
   sourceMessageId: z.string().min(1),
   revisionHistory: z.array(RevisionSnapshotSchema),
+  matchedTemplateId: z.string().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
 });

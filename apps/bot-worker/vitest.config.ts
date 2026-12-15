@@ -16,16 +16,10 @@ export default defineConfig({
         'src/domain/**/*.ts',
         'src/ops/**/*.ts',
       ],
-      exclude: [
-        'src/**/*.test.ts',
-        'src/index.ts',
-        'src/parsers/index.ts',
-        // Thin live SDK adapter — behavior covered via gemini-queue + mocks
-        'src/ai/gemini-client.ts',
-      ],
+      exclude: ['src/**/*.test.ts', 'src/index.ts', 'src/parsers/index.ts', 'src/test-utils/**'],
       thresholds: {
         statements: 85,
-        branches: 70,
+        branches: 85,
         functions: 85,
         lines: 85,
       },

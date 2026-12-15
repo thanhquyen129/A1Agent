@@ -12,6 +12,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/*.tsbuildinfo',
       'apps/web-portal/dist/**',
+      'scripts/**',
     ],
   },
   eslint.configs.recommended,

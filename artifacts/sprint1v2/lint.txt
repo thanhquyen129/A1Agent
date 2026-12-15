@@ -1,0 +1,5 @@
+
+> a1agent@0.1.0 lint F:\code\A1Agent
+> eslint . --max-warnings 0
+
+EXIT_CODE=0

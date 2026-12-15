@@ -1,0 +1,29 @@
+{
+  "intent": "CREATE_SHIPMENT",
+  "shipments": [
+    {
+      "groupId": "preview",
+      "flightDate": "2026-12-11",
+      "billName": "Kho Noi Bai",
+      "route": "HAN-SGN",
+      "flightNumber": "VN215",
+      "flightTime": "14:30",
+      "awbNumber": "738-44551122",
+      "cargoType": "HTT",
+      "pieces": 15,
+      "weightKg": 230.5,
+      "securityFeeVnd": 0,
+      "status": "OK",
+      "checkReasons": [],
+      "parserSource": "template",
+      "rawText": "Báo hàng ngày 11/12/2026\nBill: Kho Noi Bai\nChặng: HAN-SGN\nChuyến bay: VN215\nGiờ bay: 14:30\nSố vận đơn: 738-4455 1122\nLoại hàng: HTT\nSố kiện: 15\nTrọng lượng: 230.5 kg",
+      "sourceMessageId": "preview",
+      "revisionHistory": [],
+      "matchedTemplateId": "22222222-2222-4222-8222-222222222222"
+    }
+  ],
+  "parserSource": "template",
+  "rawText": "Báo hàng ngày 11/12/2026\nBill: Kho Noi Bai\nChặng: HAN-SGN\nChuyến bay: VN215\nGiờ bay: 14:30\nSố vận đơn: 738-4455 1122\nLoại hàng: HTT\nSố kiện: 15\nTrọng lượng: 230.5 kg",
+  "warnings": [],
+  "confidence": 0.9
+}

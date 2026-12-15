@@ -5,7 +5,7 @@ const log = createLogger('telegram-alert');
 
 export type AlertSink = (message: string) => Promise<void>;
 
-let sink: AlertSink = async (message: string) => {
+const defaultSink: AlertSink = async (message: string) => {
   const env = getEnv();
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ALERT_CHAT_ID) {
     log.warn({ message }, 'telegram_alert_skipped_missing_config');
@@ -15,8 +15,14 @@ let sink: AlertSink = async (message: string) => {
   log.error({ message }, 'telegram_alert_emitted');
 };
 
+let sink: AlertSink = defaultSink;
+
 export function setAlertSinkForTests(next: AlertSink): void {
   sink = next;
+}
+
+export function resetAlertSinkForTests(): void {
+  sink = defaultSink;
 }
 
 export async function emitTelegramAlert(message: string): Promise<void> {
