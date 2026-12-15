@@ -9,7 +9,7 @@
 - **Phiên bản báo cáo:** `v2` (REWORK sau REJECTED v1)
 - **Thời gian hoàn thành:** `2026-12-15 17:30 +07`
 - **Git Branch:** `feat/sprint-3-excel-and-web-portal`
-- **Commit SHA cuối cùng:** `e05eaa33b35348ebab3dccb4bdbdc00c8ad67fad420bde01facb842fe9125725`
+- **Commit SHA cuối cùng:** `a9ff92733429f220f50daebad7028b16595c9e1827ac8d4444bad1af7f669083` (code + 9 gates + artifacts; docs tip `109c95b6d4cb531fe12c778ae5057fcc037881023a3cb73a52d23aee64466e93`)
 - **Commit base (trước rework):** `0b246eda2aa57534c7dda0e21ae36df978f4b794b782c82c11d37019a19ce3cf`
 - **Mã nhiệm vụ:** `SPRINT-03-REWORK-P1`
 - **Verdict v1:** REJECTED (REWORK REQUIRED) — P1.1 / P1.2 / P1.3 / P1.4
