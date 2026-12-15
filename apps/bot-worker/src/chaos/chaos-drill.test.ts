@@ -161,11 +161,11 @@ describe('Sprint 4 chaos drill (simulated)', () => {
           ]),
         );
       } else {
-        // 5 file .xlsx thật (exceljs)
+        // 5 file .xlsx thật (exceljs) + caption để pipeline không chỉ buffer chờ caption
         const buf = xlsxBuffers[i - 35];
         if (!buf) throw new Error('missing xlsx buffer');
         await processor.process(
-          inbound(i, '', [
+          inbound(i, `Bảng kê Excel đính kèm burst-${i}.xlsx — đối chiếu AWB/kiện/kg`, [
             {
               mediaUrl: `https://example.invalid/chaos-${i}.xlsx`,
               mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

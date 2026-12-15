@@ -7,22 +7,19 @@
       "ignoreDependencies": ["@vitest/coverage-v8", "vitest"]
     },
     "packages/shared": {
-      "entry": ["src/index.ts", "src/excel/index.ts", "src/**/*.test.ts"],
+      "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/bot-worker": {
-      "entry": ["src/index.ts", "src/ops/backup-firestore-cli.ts", "src/**/*.test.ts"],
+      "entry": ["src/ops/backup-firestore-cli.ts", "src/**/*.test.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/web-portal": {
-      "entry": [
-        "src/main.tsx",
-        "src/**/*.test.ts",
-        "src/**/*.test.tsx"
-      ],
+      "entry": ["src/main.tsx", "src/**/*.test.ts", "src/**/*.test.tsx"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignoreDependencies": ["tailwindcss"]
     }
   },
+  "ignore": ["artifacts/**"],
   "ignoreDependencies": ["@types/*"]
 }

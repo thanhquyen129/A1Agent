@@ -41,9 +41,9 @@ Dành cho kỹ sư A1. Môi trường production: **Oracle Cloud Always Free** +
 
 ## 5) Backup & restore Firestore
 
-- **Hai lớp lịch 02:00 `Asia/Ho_Chi_Minh`:**
-  1. Trong `bot-worker`: `CronScheduler` + `CRON_BACKUP_SCHEDULE=0 2 * * *` gọi `runShipmentsBackup`.
-  2. System cron (cài bởi `setup-ubuntu.sh`): `node apps/bot-worker/dist/ops/backup-firestore-cli.js`.
+- **Hai lớp lịch lệch giờ (tránh chạy đúp cùng phút) `Asia/Ho_Chi_Minh`:**
+  1. Trong `bot-worker`: `CronScheduler` + `CRON_BACKUP_SCHEDULE=0 2 * * *` (02:00) gọi `runShipmentsBackup`.
+  2. System cron (cài bởi `setup-ubuntu.sh`): **02:15** `node apps/bot-worker/dist/ops/backup-firestore-cli.js` (safety net).
 - File: `A1Agent_Vault/_Backups/backup_shipments_YYYYMMDD_HHmmss.json.gz` (giữ 30 ngày).
 - Restore (thủ công):
   1. Tải `.json.gz` từ Drive, giải nén JSONL.

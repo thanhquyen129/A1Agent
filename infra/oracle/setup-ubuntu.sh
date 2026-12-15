@@ -85,14 +85,14 @@ mkdir -p "${APP_HOME}/data" "${APP_HOME}/logs" "${APP_HOME}/backups"
 chown -R "${APP_USER}:${APP_USER}" "${APP_HOME}"
 chmod 700 "${APP_HOME}/data"
 
-# --- Daily Firestore backup 02:00 Asia/Ho_Chi_Minh (defense-in-depth; bot-worker CronScheduler also runs this) ---
-BACKUP_CRON_LINE="0 2 * * * cd ${APP_HOME} && /usr/bin/node apps/bot-worker/dist/ops/backup-firestore-cli.js >> ${APP_HOME}/logs/backup.log 2>&1"
+# --- Daily Firestore backup 02:15 Asia/Ho_Chi_Minh (CLI safety net; in-process CronScheduler runs 02:00) ---
+BACKUP_CRON_LINE="15 2 * * * cd ${APP_HOME} && /usr/bin/node apps/bot-worker/dist/ops/backup-firestore-cli.js >> ${APP_HOME}/logs/backup.log 2>&1"
 CRON_TMP="$(mktemp)"
 crontab -u "${APP_USER}" -l 2>/dev/null | grep -v 'backup-firestore-cli' >"${CRON_TMP}" || true
 echo "${BACKUP_CRON_LINE}" >>"${CRON_TMP}"
 crontab -u "${APP_USER}" "${CRON_TMP}"
 rm -f "${CRON_TMP}"
-log "Installed system cron: Firestore backup at 02:00 Asia/Ho_Chi_Minh"
+log "Installed system cron: Firestore backup CLI at 02:15 (in-process worker backup remains 02:00)"
 
 log "Setup complete."
 log "Next: copy .env.production from .env.example (chmod 600), set ZALO_SESSION_PATH=./data/zalo-session.enc"
