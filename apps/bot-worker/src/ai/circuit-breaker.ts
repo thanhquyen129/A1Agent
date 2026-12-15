@@ -11,6 +11,7 @@ export class DailyBudgetCircuitBreaker {
   private tokens = 0;
   private dayKey = '';
   private state: CircuitState = 'CLOSED';
+  private warned80 = false;
 
   constructor(
     private readonly maxCalls = getEnv().GEMINI_MAX_DAILY_CALLS,
@@ -27,6 +28,7 @@ export class DailyBudgetCircuitBreaker {
       this.calls = 0;
       this.tokens = 0;
       this.state = 'CLOSED';
+      this.warned80 = false;
     }
   }
 
@@ -64,6 +66,17 @@ export class DailyBudgetCircuitBreaker {
     const tokenDelta =
       usage?.totalTokenCount ?? (usage?.promptTokenCount ?? 0) + (usage?.candidatesTokenCount ?? 0);
     this.tokens += tokenDelta;
+
+    const callPct = this.maxCalls > 0 ? this.calls / this.maxCalls : 0;
+    const tokenPct = this.maxTokens > 0 ? this.tokens / this.maxTokens : 0;
+    const maxPct = Math.max(callPct, tokenPct);
+    if (!this.warned80 && maxPct >= 0.8 && maxPct < 1) {
+      this.warned80 = true;
+      void emitTelegramAlert(
+        `A1Agent: Gemini budget 80% — calls=${this.calls}/${this.maxCalls} tokens=${this.tokens}/${this.maxTokens}`,
+      );
+    }
+
     if (this.calls >= this.maxCalls || this.tokens >= this.maxTokens) {
       this.state = 'OPEN';
       log.error(
@@ -90,6 +103,7 @@ export class DailyBudgetCircuitBreaker {
     this.calls = 0;
     this.tokens = 0;
     this.state = 'CLOSED';
+    this.warned80 = false;
     this.dayKey = this.now().toISOString().slice(0, 10);
   }
 }

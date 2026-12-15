@@ -7,11 +7,7 @@ import {
   createAlways429Client,
 } from '../../apps/bot-worker/dist/test-utils/mock-gemini.js';
 import { createGeminiQueue } from '../../apps/bot-worker/dist/ai/gemini-queue.js';
-import {
-  SAMPLE_01,
-  SAMPLE_04,
-  SAMPLE_11,
-} from '../../apps/bot-worker/dist/test-utils/fixtures.js';
+import { SAMPLE_01, SAMPLE_04, SAMPLE_11 } from '../../apps/bot-worker/dist/test-utils/fixtures.js';
 
 resetEnvCacheForTests();
 loadEnv({
@@ -30,10 +26,7 @@ const s01 = await runParsePipeline(
   },
   { gemini: createMockGeminiQueue() },
 );
-writeFileSync(
-  'artifacts/sprint1v2/samples/sample01-pipeline.json',
-  JSON.stringify(s01, null, 2),
-);
+writeFileSync('artifacts/sprint1v2/samples/sample01-pipeline.json', JSON.stringify(s01, null, 2));
 
 const s04 = await runParsePipeline(
   {
@@ -44,10 +37,7 @@ const s04 = await runParsePipeline(
   },
   { gemini: createMockGeminiQueue() },
 );
-writeFileSync(
-  'artifacts/sprint1v2/samples/sample04-overnight.json',
-  JSON.stringify(s04, null, 2),
-);
+writeFileSync('artifacts/sprint1v2/samples/sample04-overnight.json', JSON.stringify(s04, null, 2));
 
 const s11 = await runParsePipeline(
   {
@@ -77,10 +67,7 @@ const s11 = await runParsePipeline(
     }),
   },
 );
-writeFileSync(
-  'artifacts/sprint1v2/samples/sample11-gemini.json',
-  JSON.stringify(s11, null, 2),
-);
+writeFileSync('artifacts/sprint1v2/samples/sample11-gemini.json', JSON.stringify(s11, null, 2));
 
 const wb = new ExcelJS.Workbook();
 const sh = wb.addWorksheet('A');
@@ -116,19 +103,13 @@ const s21 = await runParsePipeline(
     }),
   },
 );
-writeFileSync(
-  'artifacts/sprint1v2/samples/sample21-excel.json',
-  JSON.stringify(s21, null, 2),
-);
+writeFileSync('artifacts/sprint1v2/samples/sample21-excel.json', JSON.stringify(s21, null, 2));
 
 const s25 = await runParsePipeline(
   { groupId: 'g1', sourceMessageId: 's25', rawText: SAMPLE_11 },
   { gemini: createGeminiQueue(createAlways429Client()) },
 );
-writeFileSync(
-  'artifacts/sprint1v2/samples/sample25-429.json',
-  JSON.stringify(s25, null, 2),
-);
+writeFileSync('artifacts/sprint1v2/samples/sample25-429.json', JSON.stringify(s25, null, 2));
 
 console.log(
   JSON.stringify({

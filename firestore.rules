@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function allowedUserPath() {
+      return /databases/$(database)/documents/allowed_users/$(request.auth.token.email);
+    }
+
+    function isAllowedUser() {
+      return isAuthenticated() && exists(allowedUserPath());
+    }
+
+    function userRole() {
+      return get(allowedUserPath()).data.role;
+    }
+
+    function isAdmin() {
+      return isAllowedUser() && userRole() == 'admin';
+    }
+
+    function isStaff() {
+      return isAllowedUser() && (userRole() == 'staff' || userRole() == 'admin');
+    }
+
+    // Default deny — only explicit matches below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /system_status/{doc} {
+      allow read: if isStaff();
+      allow write: if false; // Admin SDK (bot-worker) only
+    }
+
+    match /monitored_groups/{groupId} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
+    match /allowed_users/{email} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.token.email == email);
+      allow write: if isAdmin();
+    }
+
+    match /shipments/{shipmentId} {
+      allow read: if isStaff();
+      allow update: if isStaff();
+      allow create, delete: if isAdmin();
+    }
+
+    match /processed_messages/{msgId} {
+      allow read, write: if false; // Bot Admin SDK only
+    }
+
+    match /message_templates/{templateId} {
+      allow read: if isStaff();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['id', 'name', 'sampleMessage', 'fieldAliases', 'enabled', 'priority'])
+        && request.resource.data.name is string
+        && request.resource.data.sampleMessage is string
+        && request.resource.data.enabled is bool;
+      allow delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isStaff();
+      allow write: if false; // Bot / privileged Admin SDK only
+    }
+  }
+}

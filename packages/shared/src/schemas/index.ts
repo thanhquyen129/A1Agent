@@ -15,8 +15,21 @@ export {
   type ShipmentRecord,
 } from './shipment.js';
 export { ParseResultSchema, type ParseResult } from './parse-result.js';
-export { MonitoredGroupSchema, type MonitoredGroup } from './monitored-group.js';
-export { SystemStatusSchema, type SystemStatus } from './system-status.js';
+export { MonitoredGroupSchema, type MonitoredGroup, isGroupActive } from './monitored-group.js';
+export {
+  SystemStatusSchema,
+  type SystemStatus,
+  ZaloBotRuntimeStatusEnum,
+  type ZaloBotRuntimeStatus,
+  GeminiBillingTierEnum,
+  type GeminiBillingTier,
+} from './system-status.js';
+export {
+  AllowedUserSchema,
+  type AllowedUser,
+  UserRoleEnum,
+  type UserRole,
+} from './allowed-user.js';
 export {
   MessageTemplateSchema,
   MessageTemplateFieldAliasesSchema,

@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { resetDailyBudgetCircuitBreakerForTests } from '../ai/circuit-breaker.js';
+import {
+  createFirestoreSystemStatusWriter,
+  createSystemStatusWriter,
+} from './system-status-writer.js';
+
+describe('SystemStatusWriter (CR-02)', () => {
+  it('tracks QR → ONLINE and gemini quota fields', async () => {
+    resetDailyBudgetCircuitBreakerForTests();
+    const patches: Record<string, unknown>[] = [];
+    const w = createSystemStatusWriter({
+      persist: async (p) => {
+        patches.push(p);
+      },
+    });
+    await w.setAwaitingQr('data:image/png;base64,xxx');
+    expect(w.getSnapshot().status).toBe('AWAITING_QR');
+    expect(w.getSnapshot().qrBase64).toContain('base64');
+    await w.setOnline();
+    expect(w.getSnapshot().status).toBe('ONLINE');
+    expect(w.getSnapshot().qrBase64).toBeNull();
+    await w.setOffline('boom');
+    expect(w.getSnapshot().status).toBe('OFFLINE');
+    await w.setOutboundCircuitOpen(true);
+    expect(w.getSnapshot().outboundCircuitOpen).toBe(true);
+    await w.setOutboundCircuitOpen(false);
+    await w.heartbeat();
+    await w.syncGeminiQuota();
+    await w.writeShutdownAudit('bye');
+    const snap = w.getSnapshot();
+    expect(snap.geminiBillingTier).toBe('free');
+    expect(snap.geminiDailyCallLimit).toBeGreaterThan(0);
+    expect(snap.notes.at(-1)).toBe('bye');
+    expect(patches.length).toBeGreaterThan(0);
+  });
+
+  it('persists via firestore-shaped writer', async () => {
+    const sets: Array<{ id: string; data: Record<string, unknown> }> = [];
+    const w = createFirestoreSystemStatusWriter({
+      collection: (name) => ({
+        doc: (id) => ({
+          set: async (data) => {
+            sets.push({ id: `${name}/${id}`, data });
+          },
+        }),
+      }),
+    });
+    await w.setOnline();
+    expect(sets.some((s) => s.id === 'system_status/zalo_bot')).toBe(true);
+  });
+});

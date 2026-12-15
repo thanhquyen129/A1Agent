@@ -7,9 +7,10 @@ Tài liệu chứa 25 ca dữ liệu kiểm thử bắt buộc cho bộ Unit/Int
 ## Nhóm 1: Tin Nhắn Chuẩn Mẫu (Regex Parser — Bắt buộc 0 Token AI)
 
 ### Sample 01 — Mẫu chuẩn có phí an ninh 200k (Canonical Case)
+
 ```text
 Báo hàng ngày 11/12/2026
-Bill : Netpost 
+Bill : Netpost
 Chặng: HAN-DAD
 Chuyến bay: 9G905
 Giờ bay: 05:45
@@ -18,9 +19,11 @@ Loại hàng: HTT
 Số kiện bay: 09 kiện= 106kg
 (200k an ninh)
 ```
+
 - **Expected:** `flightDate: "2026-12-11"`, `billName: "Netpost"`, `route: "HAN-DAD"`, `flightNumber: "9G905"`, `flightTime: "05:45"`, `awbNumber: "809-20125081"`, `cargoType: "HTT"`, `pieces: 9`, `weightKg: 106`, `securityFeeVnd: 200000`, `parserSource: "regex"`, `status: "OK"`.
 
 ### Sample 02 — Mẫu chuẩn không có phí an ninh
+
 ```text
 Báo hàng ngày 11/12/2026
 Bill: Viettel Post
@@ -31,9 +34,11 @@ Số vận đơn: 738-4455 1122
 Loại hàng: HTT
 Số kiện bay: 15 kiện = 230.5kg
 ```
+
 - **Expected:** `awbNumber: "738-44551122"`, `pieces: 15`, `weightKg: 230.5`, `securityFeeVnd: 0`, `parserSource: "regex"`.
 
 ### Sample 03 — Hàng VUL (Pin/Ắc quy) với phí an ninh viết kiểu khác
+
 ```text
 Báo hàng ngày 12/12/2026
 Bill : J&T Express
@@ -45,10 +50,13 @@ Loại hàng: VUL
 Số kiện bay: 04 kiện= 48,5 kg
 (350K xử lý pin an ninh)
 ```
+
 - **Expected:** `route: "HAN-SGN"`, `awbNumber: "978-88210094"`, `cargoType: "VUL"`, `pieces: 4`, `weightKg: 48.5`, `securityFeeVnd: 350000`.
 
 ### Sample 04 — Bẫy Ngày Bay Qua Đêm (Overnight Date Trap)
+
 - **Zalo messageTimestamp:** `2026-12-11T23:35:00+07:00`
+
 ```text
 Báo hàng ngày 12/12/2026
 Bill : Netpost
@@ -59,9 +67,11 @@ Số vận đơn: 809-2012 9901
 Loại hàng: HTT
 Số kiện bay: 12 kiện= 150kg
 ```
+
 - **Expected:** `flightDate: "2026-12-12"` (KHÔNG được lấy ngày gửi tin `2026-12-11`).
 
 ### Sample 05 — Tin nhắn gộp 3 vận đơn cùng lúc
+
 ```text
 Báo hàng ngày 11/12/2026
 Bill: Netpost
@@ -92,6 +102,7 @@ Loại hàng: PER
 Số kiện bay: 20 kiện= 310kg
 (0.5tr an ninh)
 ```
+
 - **Expected:** `shipments.length === 3`, lần lượt `securityFeeVnd`: `0`, `200000`, `500000`.
 
 ---
@@ -109,12 +120,15 @@ Số kiện bay: 20 kiện= 310kg
 ## Nhóm 3: Tin Nhắn Lệch Mẫu (Chuyển sang Gemini Fast Parser)
 
 ### Sample 11 — Gõ tự do không theo form
+
 ```text
 Em báo bổ sung lô Netpost bay 9G905 sáng nay 11/12 chặng HN-ĐN giờ 05h45 nhé chị, bill 809-2012 6677 hàng pin VUL 6 kiện nặng 74 ký phụ phí an ninh 250k ạ
 ```
+
 - **Expected:** Regex bỏ qua -> gọi Gemini Fast -> `awbNumber: "809-20126677"`, `route: "HAN-DAD"`, `cargoType: "VUL"`, `pieces: 6`, `weightKg: 74`, `securityFeeVnd: 250000`.
 
 ### Sample 12 — Thiếu thông tin cân nặng (Cờ kiểm tra)
+
 ```text
 Báo hàng ngày 11/12/2026
 Bill: Netpost
@@ -124,6 +138,7 @@ Số vận đơn: 809-2012 7700
 Loại hàng: HTT
 Số kiện bay: 05 kiện (chưa cân xong)
 ```
+
 - **Expected:** `weightKg: 0`, `status: "NEEDS_CHECK"`, `checkReasons` chứa lý do thiếu trọng lượng.
 
 ---
@@ -131,19 +146,23 @@ Số kiện bay: 05 kiện (chưa cân xong)
 ## Nhóm 4: Sửa Đơn, Trùng AWB & Hủy Chuyến (Idempotency & Revision History)
 
 ### Sample 13 — Reply chỉnh sửa kiện & cân
+
 - Tin gốc (`msg_100`): Sample 01 (`809-20125081`, 9 kiện, 106kg).
 - Tin reply (`msg_101`, `quoteMessageId: "msg_100"`): `"Sửa lại giúp em bill 5081 thành 10 kiện = 118kg nhé, vẫn 200k an ninh"`
 - **Expected:** `intent: "UPDATE_SHIPMENT"`, cập nhật bản ghi cũ -> `pieces: 10`, `weightKg: 118`, `status: "UPDATED"`, `revisionHistory.length === 1`.
 
 ### Sample 14 — Gửi lại toàn bộ tin báo hàng với cùng số AWB
+
 - Cùng `groupId`, `flightDate: "2026-12-11"`, `awbNumber: "809-20125081"`, thay đổi phí an ninh thành `300k`.
 - **Expected:** Không tạo dòng thứ 2; cập nhật bản ghi cũ, `securityFeeVnd: 300000`, `status: "UPDATED"`.
 
 ### Sample 15 — Hủy chuyến / Hủy vận đơn
+
 - Tin nhắn: `"Hủy lô 809-2012 5081 chuyến 9G905 hôm nay nhé, khách hoãn bay"`
 - **Expected:** `intent: "CANCEL_SHIPMENT"`, `status: "CANCELLED"`, giữ nguyên trong DB nhưng bị loại khỏi công thức `SUMIF` trong Excel.
 
 ### Sample 16 — Sửa đơn mơ hồ (không khớp AWB nào)
+
 - Tin nhắn: `"Đổi lại 12 kiện nhé em"` (không reply, không có số AWB).
 - **Expected:** Không tự đoán bừa; tạo cảnh báo `NEEDS_CHECK` kèm `rawText`.
 

@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/*.tsbuildinfo',
       'apps/web-portal/dist/**',
       'scripts/**',
+      'artifacts/**',
     ],
   },
   eslint.configs.recommended,

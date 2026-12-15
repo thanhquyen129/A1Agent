@@ -72,5 +72,7 @@ const bot = loadSummary(resolve('apps/bot-worker/coverage/coverage-summary.json'
 assertGate('parsers/', aggregate(bot, ['/src/parsers/']), 90, 90);
 assertGate('pipeline/', aggregate(bot, ['/src/pipeline/']), 85, 85);
 assertGate('ai/', aggregate(bot, ['/src/ai/']), 85, 85);
+assertGate('db/', aggregate(bot, ['/src/db/']), 85, 85);
+assertGate('security/', aggregate(bot, ['/src/security/']), 85, 85);
 
 console.log('All coverage gates PASS');

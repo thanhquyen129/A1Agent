@@ -1,12 +1,37 @@
 import { z } from 'zod';
 
+export const ZaloBotRuntimeStatusEnum = z.enum([
+  'OFFLINE',
+  'AWAITING_QR',
+  'ONLINE',
+  'CIRCUIT_OPEN',
+  'DEGRADED',
+]);
+export type ZaloBotRuntimeStatus = z.infer<typeof ZaloBotRuntimeStatusEnum>;
+
+export const GeminiBillingTierEnum = z.enum(['free', 'paid_tier1']);
+export type GeminiBillingTier = z.infer<typeof GeminiBillingTierEnum>;
+
+/** Document shape for `system_status/zalo_bot` (Sprint 2 + CR-02). */
 export const SystemStatusSchema = z.object({
-  zaloConnected: z.boolean(),
-  lastHeartbeatAt: z.string().nullable(),
-  lastQrRequiredAt: z.string().nullable(),
+  status: ZaloBotRuntimeStatusEnum.default('OFFLINE'),
+  zaloConnected: z.boolean().default(false),
+  qrBase64: z.string().nullable().optional(),
+  qrUpdatedAt: z.string().nullable().optional(),
+  sessionRestoredAt: z.string().nullable().optional(),
+  lastHeartbeatAt: z.string().nullable().default(null),
+  lastQrRequiredAt: z.string().nullable().default(null),
+  lastError: z.string().nullable().optional(),
   consecutiveGemini429: z.number().int().nonnegative().default(0),
   outboundCircuitOpen: z.boolean().default(false),
   workerVersion: z.string().min(1),
   notes: z.array(z.string()).default([]),
+  // CR-02 — Gemini quota / billing telemetry
+  geminiBillingTier: GeminiBillingTierEnum.default('free'),
+  geminiCallsToday: z.number().int().nonnegative().default(0),
+  geminiTokensToday: z.number().int().nonnegative().default(0),
+  geminiDailyCallLimit: z.number().int().positive().default(500),
+  geminiDailyTokenLimit: z.number().int().positive().default(1_500_000),
+  budgetCircuitOpen: z.boolean().default(false),
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;
