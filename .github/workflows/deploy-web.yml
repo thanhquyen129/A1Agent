@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# Repo uses Git SHA-256 object format — runners must init/checkout with sha256.
+env:
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   deploy-firebase:
     name: Firebase Hosting + Firestore rules/indexes
@@ -16,7 +20,9 @@ jobs:
     environment: production
     steps:
       - name: Checkout tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
