@@ -1,0 +1,32 @@
+---
+description: Hard 0 VND Forever Architecture Constraints (Oracle Cloud Always Free + Firebase Spark + Drive + Gemini Free Tier)
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# 01 — Zero-Cost Architecture Hard Constraints (0đ Forever)
+
+The entire production stack MUST run at **0 VND/month forever** without triggering hidden cloud charges.
+
+## 1. Approved Infrastructure Only
+- **Bot Worker (24/7):** Oracle Cloud Always Free Ubuntu VM (ARM64 Ampere or AMD Micro) running Node.js 22 LTS + PM2.
+- **Web Portal:** Firebase Hosting (Spark Plan 0đ).
+- **Database & Auth:** Cloud Firestore + Firebase Auth (Spark Plan 0đ: 1 GiB storage, 50k reads/day, 20k writes/day).
+- **Attachment Vault:** Google Drive API (dedicated 15GB Free Gmail via OAuth2 Refresh Token).
+- **AI Inference:** Google Gemini API Free Tier via `@google/genai` (`GEMINI_MODEL_FAST`, `GEMINI_MODEL_VISION`, `GEMINI_MODEL_FALLBACK`).
+
+## 2. Strictly Forbidden Services & Anti-Patterns
+- **NEVER** use Firebase Cloud Functions (requires Blaze billing plan).
+- **NEVER** use Firebase Cloud Storage (requires Blaze billing plan for new buckets).
+- **NEVER** rely on Render/Railway/Fly free tiers for the 24/7 Zalo WebSocket worker (auto-sleep breaks Zalo sessions and drops cargo reports).
+- **NEVER** attach an unbounded Firestore `onSnapshot` to the entire `shipments` collection. Every Web Portal query MUST filter by `flightDate` range and enforce `.limit(500)`.
+- **NEVER** generate Excel files on a paid backend API when Web Portal users download them — run `exceljs` directly in the browser on `web-portal`!
+
+## 3. Quota Preservation Rules
+- Cache `monitored_groups` and `allowed_command_senders` in RAM on `bot-worker` (sync via single lightweight snapshot listener).
+- Enforce a **Regex-First / Code-First** pipeline:
+  - Standard text cargo messages -> Regex Parser (0 AI tokens).
+  - Noise/chatter messages -> Noise Filter (0 AI tokens).
+  - Excel attachments -> `exceljs` extracts all rows; send ONLY header + up to 4 sample rows to Gemini for column mapping, then map 100% of rows in code.
+  - Word `.docx` -> `mammoth` extracts clean text; run Regex before Gemini.
+- Wrap ALL Gemini API calls in a `p-queue` rate limiter (default `concurrency: 1`, `intervalCap: 4`, `interval: 60_000`) with exponential backoff + jitter on HTTP `429`/`503`.

@@ -1,0 +1,41 @@
+---
+description: LSS Logistics Air Cargo Domain Rules, AWB Normalization, Flight Date Trap & Edit/Cancel Semantics
+globs: ["packages/shared/**", "apps/bot-worker/src/parsers/**", "apps/bot-worker/src/pipeline/**", "apps/bot-worker/src/db/**"]
+alwaysApply: true
+---
+
+# 02 — Air Cargo Domain & Parsing Rules (LSS Logistics)
+
+## 1. Canonical Input Format Reference
+Example message from LSS Logistics Zalo groups:
+```text
+Báo hàng ngày 11/12/2026
+Bill : Netpost
+Chặng: HAN-DAD
+Chuyến bay: 9G905
+Giờ bay: 05:45
+Số vận đơn: 809-2012 5081
+Loại hàng: HTT
+Số kiện bay: 09 kiện= 106kg
+(200k an ninh)
+```
+Note: `(200k an ninh)` is a flexible security handling fee (commonly for VUL lithium batteries / restricted air cargo).
+
+## 2. Mandatory Normalization Rules
+- **AWB Number (`awbNumber`):** Primary deduplication key within `(groupId, flightDate)`. Strip extra spaces around hyphens/digits: `"809-2012 5081"` -> `"809-20125081"`. Preserve prefix-serial hyphen when 11 digits (`XXX-XXXXXXXX`).
+- **Flight Date (`flightDate` — CRITICAL):** ALWAYS prioritize the date written inside the message body (`Báo hàng ngày 11/12/2026` -> `2026-12-11` in `Asia/Ho_Chi_Minh`). Overnight reporting trap: a message sent at 23:30 on Dec 11 for a 05:45 flight on Dec 12 MUST record `flightDate = "2026-12-12"`. Fallback to message timestamp ONLY if no date is present in the text/attachment.
+- **Currency (`securityFeeVnd`):** Always convert to integer VND:
+  - `"200k"`, `"200K"`, `"200.000"`, `"200,000đ"`, `"0.2tr"` -> `200000`
+  - `"1tr2"`, `"1.2tr"`, `"1,200,000"` -> `1200000`
+  - Missing fee -> `0`. Never store formatted strings in numeric fields.
+- **Pieces & Weight (`pieces`, `weightKg`):**
+  - `"09 kiện= 106kg"` -> `pieces: 9`, `weightKg: 106`
+  - Support decimal weights with dot or comma (`106,5kg` -> `106.5`) and Vietnamese variants (`kiện`, `kien`, `k`, `kg`, `ký`, `kgs`).
+- **Multi-Shipment Messages:** A single Zalo message or attachment may contain multiple AWBs. Always return an array `shipments: ShipmentRecord[]`.
+
+## 3. Idempotency, Updates & Cancellations
+- **Message Deduplication:** Track `processed_messages/{sourceMessageId}` so Zalo reconnects NEVER re-process the same message.
+- **Update Semantics (Firestore Transaction Required):**
+  - If an `awbNumber` already exists for `(groupId, flightDate)` OR a reply message edits a shipment (`"bill 5081 đổi lại 10 kiện 112kg"`): NEVER insert a duplicate row. Update the existing record atomically, append the previous snapshot to `revisionHistory[]`, set `status = 'UPDATED'`, and add a clear Vietnamese reason to `checkReasons`.
+- **Cancel Semantics:** Never hard-delete cancelled shipments. Set `status = 'CANCELLED'`, preserve full history, and exclude `CANCELLED` rows from totals via `SUMIF`.
+- **Safe Fallback:** If image OCR is blurry, AWB is ambiguous, or Gemini hits unrecoverable quota errors, ALWAYS save a `NEEDS_CHECK` record with `rawText` and `attachmentUrl` intact. Zero silent message drops.

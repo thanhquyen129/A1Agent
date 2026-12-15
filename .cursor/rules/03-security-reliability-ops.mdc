@@ -1,0 +1,29 @@
+---
+description: Security, Encrypted Zalo Session, Anti-Ban Protection & 24/7 Oracle VM Reliability Standards
+globs: ["apps/bot-worker/**", "infra/**", "firestore.rules"]
+alwaysApply: true
+---
+
+# 03 — Security, Anti-Ban & 24/7 Operations Standard
+
+## 1. Secret & Credential Hygiene
+- Never commit `.env`, Firebase service account JSONs, OAuth refresh tokens, or Zalo cookies.
+- Redact sensitive fields (`apiKey`, `token`, `cookie`, `secret`, `qrBase64`, `authorization`) in `pino` logger config.
+- Enforce `chmod 600` on encrypted session files and `.env` on Oracle Cloud Ubuntu VM.
+
+## 2. Zalo Session Encryption & Anti-Ban Guardrails
+- Encrypt Zalo session credentials on disk using **AES-256-GCM** (random 12-byte IV + auth tag) keyed by `SESSION_ENCRYPTION_KEY`. Fail loudly if key length != 32 bytes or decryption auth tag fails.
+- **Secondary Account Policy:** Bot MUST run only on a dedicated secondary Zalo account.
+- **Outbound Send Queue:** Every outgoing Zalo message or Excel file MUST go through a rate-limited queue with random jitter (`1500ms–4000ms`), max 10 sends/min, and a Circuit Breaker that halts outbound sends and alerts Telegram upon repeated Zalo errors.
+- **Command Whitelist:** Execute Zalo chat commands (`"xuất hôm nay"`, etc.) ONLY from explicitly whitelisted sender IDs (`allowed_command_senders`).
+
+## 3. Firestore Security Rules (`firestore.rules`)
+- Default deny ALL (`allow read, write: if false;`).
+- Grant Web Portal read/update on `shipments` ONLY when `request.auth != null` AND `exists(/databases/$(database)/documents/allowed_users/$(request.auth.token.email))`.
+- Restrict writes on `monitored_groups`, `allowed_users`, and `system_status` to `role == 'admin'` only.
+
+## 4. 24/7 Operational Resilience (Oracle Cloud VM)
+- Bind internal health endpoint strictly to `127.0.0.1:3099/health` (NEVER `0.0.0.0`).
+- UFW firewall allows inbound SSH (port 22) ONLY.
+- Implement Graceful Shutdown on `SIGINT` and `SIGTERM` (drain active queue up to 15s, flush logs, close Zalo listener cleanly).
+- Emit Telegram alert immediately on: Zalo session logout/QR required, 5+ consecutive Gemini 429 errors, or uncaught process crash.

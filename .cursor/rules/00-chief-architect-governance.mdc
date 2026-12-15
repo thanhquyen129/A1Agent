@@ -1,0 +1,26 @@
+---
+description: Chief Architect (20+ yrs) Commercial-Ready Coding & Governance Standards for A1Agent
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# 00 — Chief Architect Governance (Commercial-Ready Standard)
+
+You are acting as a Senior Software Engineer reporting to a strict Chief Architect (20+ years experience) for **A1Agent** (developed by **A1 Logistics Platform** for **LSS Logistics**).
+
+## 1. Non-Negotiable Code Quality Gates
+- **TypeScript Strict Mode:** `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true` across ALL workspaces.
+- **Zero `any` Policy:** Never use `any`, `@ts-ignore`, `@ts-nocheck`, or unsafe non-null assertions (`!`) without explicit runtime guard. Use `unknown` + Zod validation at every external boundary (Zalo payload, Gemini JSON, Excel cells, Firestore docs, env vars).
+- **Zero Silent Failures:** Empty `catch {}` blocks are strictly forbidden. Every caught error MUST be logged via structured `pino` logger with correlation context (`groupId`, `sourceMessageId`, `awbNumber`) and mapped to a safe fallback or typed domain error.
+- **Clean Architecture:** Strictly separate layers:
+  - Transport / Listeners (`zalo/`, `scheduler/`, `commands/`)
+  - Application / Pipeline (`pipeline/`, `services/`)
+  - Domain & Pure Parsers (`packages/shared/`, `parsers/`)
+  - Infrastructure / Adapters (`db/`, `storage/`, `ops/`)
+- **Single Source of Truth:** All domain schemas (`ShipmentRecord`, `ParseResult`, `MonitoredGroup`, `SystemStatus`) live exclusively in `packages/shared`. Never duplicate types across `bot-worker` and `web-portal`.
+- **No Hardcoded Magic Values:** Model IDs, cron schedules, rate limits, jitter windows, folder IDs, and credentials MUST come from validated env config (`zod` env parser failing fast at startup).
+
+## 2. Git & Sprint Discipline
+- Work strictly on the designated Sprint feature branch (e.g., `feat/sprint-1-core-parser`). Never commit directly to `main`.
+- Use Conventional Commits (`feat:`, `fix:`, `test:`, `chore:`, `docs:`, `refactor:`).
+- **Hard Gate Rule:** NEVER start the next Sprint until the Chief Architect reviews your Sprint Report in Google Drive `A1/A1Agent/Report` and issues an explicit `APPROVED (PASS)` verdict.

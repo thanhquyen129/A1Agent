@@ -1,0 +1,24 @@
+---
+description: Non-Tech UX Standards for LSS Logistics Staff & Commercial Accounting Excel Standards
+globs: ["apps/web-portal/**", "packages/shared/src/excel/**"]
+alwaysApply: false
+---
+
+# 04 — Non-Tech UX & Commercial Excel Standards (LSS Logistics)
+
+## 1. Non-Tech UX Mandate (Web Portal)
+End users are LSS Logistics dispatchers and accountants with minimal computer/tech literacy.
+- **100% Natural Vietnamese UI:** Every button, filter, badge, modal, and error message must be plain Vietnamese. NEVER display raw technical jargon (`JSON`, `Firestore`, `429`, `AWB ID null`, `exception`, `token`) to staff.
+- **Readability & Ergonomics:** Minimum body font size `14px`, high contrast, generous button padding, maximum 1–2 clicks to download Excel.
+- **Zero Technical Configuration for End Users:** Staff NEVER enter API keys, prompts, or regexes.
+- **Visual Trust Signals:**
+  - Highlight `NEEDS_CHECK` / `UPDATED` rows in soft amber (`#FFF3CD`) with plain Vietnamese reason badges (e.g., *"Đọc từ ảnh — cần đối chiếu"*, *"Tin nhắn đã sửa"*).
+  - Highlight `CANCELLED` rows in soft rose (`#F8D7DA`) with strikethrough.
+  - Always offer 1-click **"Xem tin gốc"** (raw Zalo text + revision history) and **"Mở chứng từ"** (Google Drive link).
+
+## 2. Commercial-Grade Excel Output (`exceljs`)
+- **Branding:** Header rows featuring `CÔNG TY LSS LOGISTICS`, report title with group name & date range, and subtle attribution `Powered by A1 Logistics Platform`.
+- **14 Standard Columns:** STT, Ngày bay, Tên khách / Bill, Chặng, Chuyến bay, Giờ bay, Số vận đơn (AWB), Loại hàng, Số kiện, Trọng lượng (kg), Phí an ninh (VNĐ), Ghi chú / Phụ phí, Chứng từ gốc (clickable hyperlink), Trạng thái kiểm tra (+ optional raw text column).
+- **Live Formulas Mandatory:** Total row MUST use live Excel `SUMIF` formulas excluding cancelled rows (`"ĐÃ HỦY"`) for Pieces, Weight (kg), and Security Fee (VNĐ). NEVER hardcode summed numbers.
+- **Print & Font Quality:** Unicode-safe font (`Arial` or `Calibri`), dark navy header (`#1F4E78`) with bold white text, thin borders, freeze panes on header row, AutoFilter enabled, proper number formats (`#,##0` / `#,##0.##`), auto-fit column widths.
+- **Clean Filenames:** ASCII-safe Vietnamese without diacritics or illegal characters: `LSS_<GroupSlug>_<DD-MM-YYYY>.xlsx`.

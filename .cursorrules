@@ -1,0 +1,14 @@
+# A1Agent — Master Cursor Rules Pointer
+# Active rules are modularized inside `.cursor/rules/*.mdc`.
+# You MUST read and obey ALL rules in `.cursor/rules/` before writing any code:
+# - 00-chief-architect-governance.mdc
+# - 01-zero-cost-architecture.mdc
+# - 02-air-cargo-domain-parsing.mdc
+# - 03-security-reliability-ops.mdc
+# - 04-nontech-ux-excel-standards.mdc
+# - 05-testing-reporting-protocol.mdc
+#
+# CRITICAL WORKFLOW:
+# 1. Execute ONLY the current authorized Sprint prompt.
+# 2. Never advance to the next Sprint until Chief Architect marks current Sprint Report PASS in Google Drive A1/A1Agent/Report.
+# 3. No fake test outputs. Commercial-ready TypeScript strict code only.

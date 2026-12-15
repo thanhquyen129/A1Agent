@@ -1,0 +1,25 @@
+---
+description: Mandatory Testing, Verification & Google Drive Sprint Reporting Protocol
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# 05 — Testing, Verification & Reporting Protocol
+
+## 1. Pre-Report Verification Gate (ALL Must Pass)
+Before preparing any Sprint Report, you MUST execute and capture real stdout/stderr for:
+1. `pnpm typecheck` -> exit code 0, 0 errors.
+2. `pnpm lint` -> exit code 0, 0 errors, 0 warnings.
+3. `pnpm test` -> exit code 0, 100% pass, ZERO `.skip` or `.only`.
+4. `pnpm test:coverage` -> >= 90% on `packages/shared` & `parsers/`; >= 85% on `pipeline/`, `db/`, `security/`.
+5. `pnpm build` -> exit code 0 across all workspaces.
+6. Secret & dead-code check -> 0 leaked secrets, 0 unused dependencies.
+
+## 2. Anti-Hallucination & Evidence Rule
+- **NO EVIDENCE = NOT DONE.** Never fabricate test counts, coverage percentages, or build logs.
+- If a check cannot be run locally (e.g., live Zalo QR scan or Oracle Cloud SSH), explicitly mark it as `MANUAL_ACTION_REQUIRED` in Section E of the report and provide exact verification steps for the human operator.
+
+## 3. Mandatory Report Submission
+- Copy `docs/REPORT_TEMPLATE.md` and produce `SPRINT_<N>_REPORT_v<V>.md`.
+- Upload/sync the completed report to Google Drive folder `A1/A1Agent/Report/`.
+- Stop immediately after submitting the report and wait for Chief Architect cross-check (`APPROVED (PASS)` or `REJECTED (REWORK REQUIRED)`).
