@@ -57,6 +57,12 @@ function wrapZcaApi(api: RawZcaApi, capturedCredentials?: Record<string, unknown
     listener: api.listener,
     sendMessage: api.sendMessage.bind(api),
     getContext: buildSerializableCredentials,
+    ...(typeof api.getAllGroups === 'function' ? { getAllGroups: api.getAllGroups.bind(api) } : {}),
+    ...(typeof api.getGroupInfo === 'function' ? { getGroupInfo: api.getGroupInfo.bind(api) } : {}),
+    ...(typeof api.getAllFriends === 'function'
+      ? { getAllFriends: api.getAllFriends.bind(api) }
+      : {}),
+    ...(typeof api.getUserInfo === 'function' ? { getUserInfo: api.getUserInfo.bind(api) } : {}),
   };
 }
 

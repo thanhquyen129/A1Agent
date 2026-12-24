@@ -1,10 +1,16 @@
 import {
   DEFAULT_LSS_TEMPLATES,
+  type AllowedCommandSender,
   type AllowedUser,
+  type AuditLog,
+  type BotCommandRequest,
+  type BotRuntimeSettings,
   type MessageTemplate,
   type MonitoredGroup,
   type ShipmentRecord,
   type SystemStatus,
+  type ZaloContactsCatalog,
+  type ZaloGroupsCatalog,
 } from '@a1agent/shared';
 
 import { todayIsoInHcm } from '../lib/dates.js';
@@ -153,7 +159,107 @@ export const demoSystemStatus: SystemStatus = {
   geminiDailyCallLimit: 500,
   geminiDailyTokenLimit: 1_500_000,
   budgetCircuitOpen: false,
+  lastBackupAt: new Date(Date.now() - 3_600_000).toISOString(),
+  lastBackupFileName: 'backup_shipments_demo.json.gz',
+  lastBackupFolderUrl: 'https://drive.google.com/drive/folders/demo',
 };
+
+export const demoZaloGroupsCatalog: ZaloGroupsCatalog = {
+  groups: [
+    {
+      groupId: DEMO_GROUP_A,
+      name: 'LSS Hà Nội — Báo hàng',
+      avatarUrl: null,
+      memberCount: 14,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      groupId: DEMO_GROUP_B,
+      name: 'Kho Nội Bài — Điều phối',
+      avatarUrl: null,
+      memberCount: 9,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      groupId: 'demo-group-new-netpost',
+      name: 'Khách hàng Netpost — Báo bay',
+      avatarUrl: null,
+      memberCount: 6,
+      updatedAt: new Date().toISOString(),
+    },
+  ],
+  totalCount: 3,
+  syncStatus: 'IDLE',
+  lastSyncedAt: new Date().toISOString(),
+  lastError: null,
+  workerVersion: 'demo-0.1.0',
+};
+
+export const demoZaloContactsCatalog: ZaloContactsCatalog = {
+  contacts: [
+    {
+      uid: 'demo-uid-1',
+      displayName: 'Nguyễn Minh Tuấn',
+      avatarUrl: null,
+      source: 'GROUP_MEMBER',
+      groupIds: [DEMO_GROUP_A],
+    },
+    {
+      uid: 'demo-uid-2',
+      displayName: 'Trần Thu Hà',
+      avatarUrl: null,
+      source: 'GROUP_MEMBER',
+      groupIds: [DEMO_GROUP_A, DEMO_GROUP_B],
+    },
+    {
+      uid: 'demo-uid-3',
+      displayName: 'Lê Hoàng Nam',
+      avatarUrl: null,
+      source: 'FRIEND',
+      groupIds: [],
+    },
+  ],
+  totalCount: 3,
+  syncStatus: 'IDLE',
+  lastSyncedAt: new Date().toISOString(),
+  lastError: null,
+  workerVersion: 'demo-0.1.0',
+};
+
+export const demoBotSettings: BotRuntimeSettings = {
+  defaultReportGroupId: DEMO_GROUP_B,
+  defaultReportGroupName: 'Kho Nội Bài — Điều phối',
+  autoReportEnabled: true,
+  reportSchedules: ['18:00', '22:00'],
+  updatedAt: new Date().toISOString(),
+  updatedBy: 'demo@lsslogistics.vn',
+};
+
+export const demoBotCommands: BotCommandRequest = {};
+
+export const demoCommandSenders: AllowedCommandSender[] = [
+  {
+    senderId: 'demo-uid-1',
+    displayName: 'Nguyễn Minh Tuấn',
+    avatarUrl: null,
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'demo@lsslogistics.vn',
+  },
+];
+
+export const demoAuditLogs: AuditLog[] = [
+  {
+    id: 'demo-audit-1',
+    actorEmail: 'demo@lsslogistics.vn',
+    action: 'shipment.confirm_ok',
+    entityType: 'shipment',
+    entityId: 'demo-shipment-2',
+    at: new Date().toISOString(),
+    before: { status: 'NEEDS_CHECK' },
+    after: { status: 'OK' },
+    note: 'Xác nhận OK nhanh',
+  },
+];
 
 export function demoGroupName(groupId: string): string {
   return demoGroups.find((g) => g.groupId === groupId)?.groupName ?? groupId;

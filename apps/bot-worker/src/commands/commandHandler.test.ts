@@ -398,4 +398,12 @@ describe('CommandHandler', () => {
     await empty.sendQueue.drain(3000);
     expect(empty.gateway.sent.some((s) => s.text.includes('chưa có nhóm'))).toBe(true);
   });
+
+  it('CR-03 sendTestReport dispatches today report to target group via SendQueue', async () => {
+    const { gateway, sendQueue, handler } = makeHandler();
+    await gateway.initialize();
+    await handler.sendTestReport('target-rpt', new Date('2026-12-15T10:00:00+07:00'));
+    await sendQueue.drain(3000);
+    expect(gateway.sent.some((s) => s.groupId === 'target-rpt')).toBe(true);
+  });
 });

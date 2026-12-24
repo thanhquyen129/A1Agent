@@ -18,6 +18,7 @@ import {
   AllowedCommandSendersCache,
   createFirestoreSendersSource,
 } from './db/allowed-command-senders-cache.js';
+import { BotSettingsCache, createFirestoreBotSettingsSource } from './db/bot-settings-cache.js';
 import { initFirebaseAdmin } from './db/firebase-admin.js';
 import { MemoryShipmentRepository } from './db/memory-shipment-repository.js';
 import {
@@ -32,8 +33,13 @@ import {
   type SystemStatusWriter,
 } from './db/system-status-writer.js';
 import { type IShipmentRepository } from './db/types.js';
-import { alertProcessCrash, installTelegramAlertTransport } from './ops/alertService.js';
+import {
+  alertProcessCrash,
+  emitTelegramAlert,
+  installTelegramAlertTransport,
+} from './ops/alertService.js';
 import { runShipmentsBackup } from './ops/backup-firestore.js';
+import { BotCommandListener, createFirestoreCommandChannel } from './ops/bot-command-listener.js';
 import { installGracefulShutdown, installProcessFaultAlerts } from './ops/graceful-shutdown.js';
 import { startHealthServer } from './ops/healthServer.js';
 import { createLogger } from './ops/logger.js';
@@ -42,6 +48,7 @@ import { getWorkerMetrics } from './pipeline/metrics.js';
 import { CronScheduler, parseCronSchedulesEnv } from './scheduler/cronScheduler.js';
 import { createGoogleApisDriveApi } from './storage/drive-apis.js';
 import { GoogleDriveVault, MockDriveVault, type DriveVault } from './storage/driveVault.js';
+import { createFirestoreCatalogStore, ZaloCatalogSyncService } from './zalo/catalog-sync.js';
 import { MockMessagingGateway } from './zalo/mock-gateway.js';
 import { OutboundCircuitBreaker } from './zalo/outbound-circuit-breaker.js';
 import { SendQueue } from './zalo/send-queue.js';
@@ -76,7 +83,7 @@ export interface LiveBootstrapFactories {
   createBackupRunner: (deps: {
     db: ReturnType<typeof initFirebaseAdmin>['db'];
     drive: DriveVault;
-  }) => () => Promise<void>;
+  }) => () => Promise<{ fileName: string; uploadId?: string } | void>;
 }
 
 export interface BootstrapResult {
@@ -174,7 +181,7 @@ export async function bootstrapLive(
       (({ db }) => {
         const driveApi = createGoogleApisDriveApi();
         return async () => {
-          await runShipmentsBackup({
+          return runShipmentsBackup({
             firestore: {
               queryShipmentsUpdatedSince: async (sinceIso, limit) => {
                 const snap = await db
@@ -238,6 +245,22 @@ export async function bootstrapLive(
     getTemplates: () => templatesCache.list(),
   });
 
+  let healthClose: (() => Promise<void>) | undefined;
+  let cron: CronScheduler | undefined;
+  let backupCron: CronScheduler | undefined;
+
+  const settingsCache = new BotSettingsCache({
+    source: createFirestoreBotSettingsSource(db),
+    fallbackDefaultReportGroupId: env.DEFAULT_REPORT_GROUP_ID,
+    fallbackCronSchedules: parseCronSchedulesEnv(env.CRON_DAILY_REPORT_SCHEDULES),
+    onChange: (nextSettings) => {
+      if (cron) {
+        cron.reschedule(settingsCache.getCronExpressions(), nextSettings.autoReportEnabled);
+      }
+    },
+  });
+  settingsCache.start();
+
   const startedAt = Date.now();
   const commandHandler = new CommandHandler({
     repo,
@@ -252,11 +275,8 @@ export async function bootstrapLive(
       geminiCallsToday: statusWriter.getSnapshot().geminiCallsToday,
     }),
     defaultReportGroupId: env.DEFAULT_REPORT_GROUP_ID,
+    getDefaultReportGroupId: () => settingsCache.getDefaultReportGroupId(),
   });
-
-  let healthClose: (() => Promise<void>) | undefined;
-  let cron: CronScheduler | undefined;
-  let backupCron: CronScheduler | undefined;
 
   if (opts.startHealth !== false && env.NODE_ENV !== 'test') {
     const handle = await startHealthServer(async () => {
@@ -297,18 +317,32 @@ export async function bootstrapLive(
   }
 
   // Always construct backup runner so live DI wiring is complete (tests spy this).
-  const runBackup = factories.createBackupRunner({ db, drive });
+  const rawRunBackup = factories.createBackupRunner({ db, drive });
+  const runBackupAndRecord = async (): Promise<string> => {
+    const res = await rawRunBackup();
+    const fileName = res?.fileName ?? `backup_${new Date().toISOString().slice(0, 10)}.json.gz`;
+    await statusWriter.recordBackupResult({
+      at: new Date().toISOString(),
+      fileName,
+      folderUrl: env.GOOGLE_DRIVE_ROOT_FOLDER_ID
+        ? `https://drive.google.com/drive/folders/${env.GOOGLE_DRIVE_ROOT_FOLDER_ID}`
+        : null,
+    });
+    return fileName;
+  };
 
   if (opts.startCron !== false && env.NODE_ENV !== 'test') {
     cron = new CronScheduler({
-      schedules: parseCronSchedulesEnv(env.CRON_DAILY_REPORT_SCHEDULES),
+      schedules: settingsCache.getCronExpressions(),
       timezone: env.TZ,
       onTick: async (firedAt) => {
         log.info({ firedAt: firedAt.toISOString() }, 'cron_daily_excel_tick');
         await commandHandler.runDailyCron(firedAt);
       },
     });
-    cron.start();
+    if (settingsCache.get().autoReportEnabled) {
+      cron.start();
+    }
 
     backupCron = new CronScheduler({
       schedules: [env.CRON_BACKUP_SCHEDULE],
@@ -316,7 +350,7 @@ export async function bootstrapLive(
       onTick: async (firedAt) => {
         log.info({ firedAt: firedAt.toISOString() }, 'cron_firestore_backup_tick');
         try {
-          await runBackup();
+          await runBackupAndRecord();
         } catch (err) {
           log.error({ err }, 'cron_firestore_backup_failed');
         }
@@ -325,11 +359,66 @@ export async function bootstrapLive(
     backupCron.start();
   }
 
+  const catalogSync = new ZaloCatalogSyncService({
+    gateway,
+    store: createFirestoreCatalogStore(db),
+    workerVersion: env.WORKER_VERSION,
+  });
+
+  const commandListener = new BotCommandListener({
+    channel: createFirestoreCommandChannel(db),
+    executors: {
+      syncGroups: async () => {
+        const res = await catalogSync.syncGroups();
+        if (res.syncStatus === 'ERROR') {
+          throw new Error(res.lastError ?? 'Không thể đồng bộ danh sách nhóm Zalo.');
+        }
+        return `Đã đồng bộ ${res.totalCount} nhóm Zalo.`;
+      },
+      syncContacts: async () => {
+        const targetIds = groupsCache.listActive().map((g) => g.groupId);
+        const defaultGroupId = settingsCache.getDefaultReportGroupId();
+        if (defaultGroupId) targetIds.push(defaultGroupId);
+        const res = await catalogSync.syncContacts(targetIds);
+        if (res.syncStatus === 'ERROR') {
+          throw new Error(res.lastError ?? 'Không thể đồng bộ danh sách thành viên.');
+        }
+        return `Đã tải ${res.totalCount} liên hệ.`;
+      },
+      sendTestReport: async () => {
+        const targetGroupId = settingsCache.getDefaultReportGroupId();
+        if (!targetGroupId) {
+          throw new Error('Chưa chọn nhóm nhận báo cáo tự động.');
+        }
+        await commandHandler.sendTestReport(targetGroupId);
+        return 'Đã gửi bảng kê thử nghiệm hôm nay.';
+      },
+      runBackupNow: async () => {
+        const fileName = await runBackupAndRecord();
+        return `Đã sao lưu dữ liệu: ${fileName}`;
+      },
+      sendTestTelegram: async () => {
+        await emitTelegramAlert(
+          `[A1Agent ${env.WORKER_VERSION}] Kiểm tra kết nối Telegram thành công từ Trung tâm Cài đặt (${new Date().toLocaleString('vi-VN', { timeZone: env.TZ })}).`,
+        );
+        return 'Đã gửi tin nhắn kiểm tra tới Telegram.';
+      },
+    },
+  });
+
   await wireInbound({ gateway, commandHandler, processor, groupsCache, statusWriter });
   await gateway.initialize();
   await statusWriter.setOnline();
+  commandListener.start();
+  if (gateway.listJoinedGroups) {
+    void catalogSync.syncGroups().catch((err: unknown) => {
+      log.warn({ err }, 'initial_zalo_groups_sync_failed');
+    });
+  }
 
   const stop = async () => {
+    commandListener.stop();
+    settingsCache.stop();
     cron?.stop();
     backupCron?.stop();
     groupsCache.stop();
@@ -344,6 +433,8 @@ export async function bootstrapLive(
   installGracefulShutdown({
     stopAccepting: async () => {
       log.info('stop_accepting_inbound');
+      commandListener.stop();
+      settingsCache.stop();
       cron?.stop();
       backupCron?.stop();
     },

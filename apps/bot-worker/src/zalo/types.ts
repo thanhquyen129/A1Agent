@@ -1,4 +1,30 @@
+import type { ZaloContactCatalogItem, ZaloGroupCatalogItem } from '@a1agent/shared';
+
 export type GatewayStatus = 'OFFLINE' | 'AWAITING_QR' | 'ONLINE' | 'CIRCUIT_OPEN' | 'DISCONNECTING';
+
+interface ZcaRawGroupInfo {
+  groupId?: string;
+  name?: string;
+  avt?: string;
+  fullAvt?: string;
+  totalMember?: number;
+  memberIds?: string[];
+  adminIds?: string[];
+  memVerList?: string[];
+  currentMems?: Array<{
+    id?: string;
+    dName?: string;
+    zaloName?: string;
+    avatar?: string;
+  }>;
+}
+
+interface ZcaRawUserProfile {
+  userId?: string;
+  displayName?: string;
+  zaloName?: string;
+  avatar?: string;
+}
 
 /** Narrow runtime surface used from zca-js (injectable). */
 export interface ZcaLoginResult {
@@ -31,6 +57,14 @@ export interface ZcaLoginResult {
     type: number,
   ) => Promise<unknown>;
   getContext?: () => unknown;
+  getAllGroups?: () => Promise<{ version?: string; gridVerMap?: Record<string, string> }>;
+  getGroupInfo?: (
+    groupId: string | string[],
+  ) => Promise<{ gridInfoMap?: Record<string, ZcaRawGroupInfo> }>;
+  getAllFriends?: (count?: number, page?: number) => Promise<ZcaRawUserProfile[]>;
+  getUserInfo?: (
+    userId: string | string[],
+  ) => Promise<{ changed_profiles?: Record<string, ZcaRawUserProfile> }>;
 }
 
 export interface ZcaFactory {
@@ -71,6 +105,10 @@ export interface IMessagingGateway {
   /** Optional Excel/file send (Sprint 3 cron & chat commands). */
   sendFile?(groupId: string, filename: string, data: Buffer): Promise<string>;
   downloadAttachment(mediaUrl: string, destinationPath: string): Promise<Buffer>;
+  /** CR-03: list joined Zalo groups (anti-ban batched). */
+  listJoinedGroups?(): Promise<ZaloGroupCatalogItem[]>;
+  /** CR-03: list members of target monitored/report groups + bot friends. */
+  listSelectableContacts?(targetGroupIds: string[]): Promise<ZaloContactCatalogItem[]>;
   disconnect(): Promise<void>;
   getStatus(): GatewayStatus;
 }

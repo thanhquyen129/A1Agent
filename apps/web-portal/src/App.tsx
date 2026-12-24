@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 
+import type { SettingsTabKey } from './pages/AdminBotPage.js';
 import { ConfigErrorPage } from './pages/ConfigErrorPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
@@ -10,17 +11,31 @@ import {
   isFirebaseMisconfigured,
 } from './services/firebase.js';
 
-// Sprint 4 P2: keep AdminBotPage (TemplateManager + heavy UI) out of entry chunk.
+// CR-03: lazy-load Settings Center (5 tabs + TemplateManager) out of entry chunk.
 const AdminBotPage = lazy(async () => import('./pages/AdminBotPage.js'));
 
 type View = 'dashboard' | 'admin';
 
+function resolveInitialRoute(): { view: View; tab: SettingsTabKey } {
+  const hash = (window.location.hash || '').toLowerCase();
+  const path = (window.location.pathname || '').toLowerCase();
+  if (hash.includes('template') || path.includes('template')) {
+    return { view: 'admin', tab: 'templates' };
+  }
+  if (hash.includes('admin') || hash.includes('settings') || path.includes('admin')) {
+    return { view: 'admin', tab: 'groups' };
+  }
+  return { view: 'dashboard', tab: 'groups' };
+}
+
 export function App() {
   const config = getFirebaseConfigState();
+  const initialRoute = resolveInitialRoute();
   const [user, setUser] = useState<PortalUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
-  const [view, setView] = useState<View>('dashboard');
+  const [view, setView] = useState<View>(initialRoute.view);
+  const [initialTab, setInitialTab] = useState<SettingsTabKey>(initialRoute.tab);
 
   useEffect(() => {
     if (isFirebaseMisconfigured()) {
@@ -87,12 +102,19 @@ export function App() {
             </div>
           }
         >
-          <AdminBotPage user={user} onBack={() => setView('dashboard')} />
+          <AdminBotPage user={user} initialTab={initialTab} onBack={() => setView('dashboard')} />
         </Suspense>
       ) : (
         <DashboardPage
           user={user}
-          {...(user.role === 'admin' ? { onOpenAdmin: () => setView('admin') } : {})}
+          {...(user.role === 'admin'
+            ? {
+                onOpenAdmin: () => {
+                  setInitialTab('groups');
+                  setView('admin');
+                },
+              }
+            : {})}
         />
       )}
     </div>

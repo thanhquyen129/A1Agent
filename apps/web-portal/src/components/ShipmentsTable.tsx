@@ -9,9 +9,18 @@ interface ShipmentsTableProps {
   groupNameFor: (groupId: string) => string;
   onEdit: (row: ShipmentRecord) => void;
   onViewRaw: (row: ShipmentRecord) => void;
+  onConfirmOk?: (row: ShipmentRecord) => Promise<void>;
+  confirmingId?: string | null;
 }
 
-export function ShipmentsTable({ rows, groupNameFor, onEdit, onViewRaw }: ShipmentsTableProps) {
+export function ShipmentsTable({
+  rows,
+  groupNameFor,
+  onEdit,
+  onViewRaw,
+  onConfirmOk,
+  confirmingId,
+}: ShipmentsTableProps) {
   if (rows.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">
@@ -67,23 +76,33 @@ export function ShipmentsTable({ rows, groupNameFor, onEdit, onViewRaw }: Shipme
               </td>
               <td className="px-3 py-2">
                 <div className="flex flex-wrap gap-2">
+                  {onConfirmOk && (row.status === 'NEEDS_CHECK' || row.status === 'UPDATED') ? (
+                    <button
+                      type="button"
+                      disabled={confirmingId === (row.id ?? row.awbNumber)}
+                      className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                      onClick={() => void onConfirmOk(row)}
+                    >
+                      Xác nhận OK
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="rounded-lg bg-slate-800 px-2 py-1 text-xs font-semibold text-white"
+                    className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-sm font-semibold text-white"
                     onClick={() => onEdit(row)}
                   >
                     Sửa
                   </button>
                   <button
                     type="button"
-                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold"
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
                     onClick={() => onViewRaw(row)}
                   >
                     Xem tin gốc
                   </button>
                   {row.attachmentUrl ? (
                     <a
-                      className="rounded-lg border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-800"
+                      className="rounded-lg border border-sky-600 px-2.5 py-1.5 text-sm font-semibold text-sky-800"
                       href={row.attachmentUrl}
                       target="_blank"
                       rel="noreferrer"

@@ -56,5 +56,15 @@ describe('SystemStatusWriter (CR-02)', () => {
     sets.length = 0;
     await w.syncGeminiQuota();
     expect(SystemStatusSchema.safeParse(sets[0]?.data).success).toBe(true);
+
+    // Backup result metadata also keeps workerVersion and passes Portal schema.
+    sets.length = 0;
+    await w.recordBackupResult({
+      at: '2026-12-24T02:00:00Z',
+      fileName: 'backup_shipments_20261224_020000.json.gz',
+      folderUrl: 'https://drive.google.com/drive/folders/root',
+    });
+    expect(SystemStatusSchema.safeParse(sets[0]?.data).success).toBe(true);
+    expect(w.getSnapshot().lastBackupFileName).toContain('.json.gz');
   });
 });

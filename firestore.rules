@@ -48,7 +48,10 @@ service cloud.firestore {
         && request.resource.data.action.size() > 0
         && request.resource.data.action.size() <= 128
         && request.resource.data.entityType is string
-        && request.resource.data.entityType in ['shipment', 'message_template', 'monitored_group', 'allowed_user', 'other']
+        && request.resource.data.entityType in [
+          'shipment', 'message_template', 'monitored_group', 'allowed_user',
+          'command_sender', 'bot_settings', 'other'
+        ]
         && request.resource.data.entityId is string
         && request.resource.data.entityId.size() > 0
         && request.resource.data.entityId.size() <= 256
@@ -59,19 +62,126 @@ service cloud.firestore {
           || (request.resource.data.note is string && request.resource.data.note.size() <= 2000));
     }
 
+    // CR-03: admin command channel validation (`system_status/bot_commands`).
+    function isValidBotCommand() {
+      return request.resource.data.keys().hasOnly([
+          'syncGroups', 'syncContacts', 'sendTestReport', 'runBackupNow', 'sendTestTelegram',
+          'lastRequestedBy', 'lastRequestedAt'
+        ])
+        && request.resource.data.lastRequestedBy is string
+        && request.resource.data.lastRequestedBy == request.auth.token.email
+        && request.resource.data.lastRequestedAt is string
+        && request.resource.data.lastRequestedAt.size() >= 10
+        && request.resource.data.lastRequestedAt.size() <= 64;
+    }
+
+    // CR-03: dynamic bot runtime settings (`system_config/bot_settings`).
+    function isValidBotSettings() {
+      return request.resource.data.keys().hasOnly([
+          'defaultReportGroupId', 'defaultReportGroupName',
+          'autoReportEnabled', 'reportSchedules', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.autoReportEnabled is bool
+        && request.resource.data.reportSchedules is list
+        && request.resource.data.reportSchedules.size() >= 1
+        && request.resource.data.reportSchedules.size() <= 3
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy == request.auth.token.email
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() >= 10
+        && request.resource.data.updatedAt.size() <= 64
+        && (!('defaultReportGroupId' in request.resource.data)
+          || request.resource.data.defaultReportGroupId == null
+          || request.resource.data.defaultReportGroupId is string)
+        && (!('defaultReportGroupName' in request.resource.data)
+          || request.resource.data.defaultReportGroupName == null
+          || request.resource.data.defaultReportGroupName is string);
+    }
+
+    // CR-03: staff manual shipment creation schema check.
+    function isValidManualShipment() {
+      return request.resource.data.keys().hasOnly([
+          'id', 'groupId', 'flightDate', 'billName', 'route', 'flightNumber', 'flightTime',
+          'awbNumber', 'cargoType', 'pieces', 'weightKg', 'securityFeeVnd', 'notes',
+          'status', 'checkReasons', 'parserSource', 'rawText', 'attachmentUrl',
+          'sourceMessageId', 'revisionHistory', 'matchedTemplateId', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'groupId', 'flightDate', 'billName', 'route', 'flightNumber', 'flightTime',
+          'awbNumber', 'cargoType', 'pieces', 'weightKg', 'securityFeeVnd',
+          'status', 'checkReasons', 'parserSource', 'rawText', 'sourceMessageId', 'revisionHistory'
+        ])
+        && request.resource.data.groupId is string
+        && request.resource.data.groupId.size() > 0
+        && request.resource.data.flightDate is string
+        && request.resource.data.flightDate.size() == 10
+        && request.resource.data.awbNumber is string
+        && request.resource.data.awbNumber.size() > 0
+        && request.resource.data.awbNumber.size() <= 64
+        && request.resource.data.cargoType in ['HTT', 'VUL', 'PER', 'GEN', 'OTHER', 'UNKNOWN']
+        && request.resource.data.pieces is int
+        && request.resource.data.pieces >= 0
+        && request.resource.data.weightKg is number
+        && request.resource.data.weightKg >= 0
+        && request.resource.data.securityFeeVnd is int
+        && request.resource.data.securityFeeVnd >= 0
+        && request.resource.data.status in ['OK', 'UPDATED', 'CANCELLED', 'NEEDS_CHECK']
+        && request.resource.data.checkReasons is list
+        && request.resource.data.revisionHistory is list
+        && request.resource.data.parserSource in [
+          'manual', 'regex', 'template', 'gemini_fast', 'gemini_vision', 'excel', 'word', 'noise'
+        ]
+        && request.resource.data.rawText is string
+        && request.resource.data.sourceMessageId is string
+        && request.resource.data.sourceMessageId.size() > 0;
+    }
+
     // Default deny — only explicit matches below.
     match /{document=**} {
       allow read, write: if false;
     }
 
     match /system_status/{doc} {
-      allow read: if isStaff();
+      allow read: if doc == 'zalo_bot' ? isStaff() : isAdmin();
       allow write: if false; // Admin SDK (bot-worker) only
+    }
+
+    match /system_status/zalo_groups {
+      allow read: if isAdmin();
+      allow write: if false; // Admin SDK (bot-worker) only
+    }
+
+    match /system_status/zalo_contacts {
+      allow read: if isAdmin();
+      allow write: if false; // Admin SDK (bot-worker) only
+    }
+
+    match /system_status/bot_commands {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidBotCommand();
+      allow delete: if false;
+    }
+
+    match /system_config/bot_settings {
+      allow read: if isStaff();
+      allow create, update: if isAdmin() && isValidBotSettings();
+      allow delete: if false;
     }
 
     match /monitored_groups/{groupId} {
       allow read: if isStaff();
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'groupId', 'groupName', 'enabled', 'active', 'timezone',
+          'dailyReportEnabled', 'excelSheetName', 'cutoffTime',
+          'reportRecipientGroupId', 'notes', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.groupId == groupId
+        && request.resource.data.groupName is string
+        && request.resource.data.groupName.size() > 0
+        && request.resource.data.active is bool
+        && request.resource.data.enabled is bool;
+      allow delete: if isAdmin();
     }
 
     match /allowed_users/{email} {
@@ -80,18 +190,31 @@ service cloud.firestore {
         || (isAuthenticated()
           && request.auth.token.email_verified == true
           && request.auth.token.email == email);
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'email', 'role', 'displayName', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.email == email
+        && request.resource.data.role in ['admin', 'staff']
+        && (email != request.auth.token.email || request.resource.data.role == 'admin');
+      allow delete: if isAdmin() && email != request.auth.token.email;
     }
 
-    match /allowed_command_senders/{senderId} {
+    match /allowed_command_senders/{uid} {
       allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'senderId', 'displayName', 'avatarUrl', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.senderId == uid;
+      allow delete: if isAdmin();
     }
 
     match /shipments/{shipmentId} {
       allow read: if isStaff();
+      allow create: if isStaff() && isValidManualShipment();
       allow update: if isStaff();
-      allow create, delete: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     match /processed_messages/{msgId} {

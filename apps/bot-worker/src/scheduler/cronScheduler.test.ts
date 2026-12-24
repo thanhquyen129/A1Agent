@@ -18,8 +18,13 @@ describe('cronScheduler', () => {
       onTick,
     });
     sched.start();
+    expect(sched.getActiveCount()).toBe(1);
     await sched.fireNow(new Date('2026-12-15T18:00:00+07:00'));
     expect(onTick).toHaveBeenCalledTimes(1);
+    sched.reschedule(['0 17 * * *', '30 21 * * *'], true);
+    expect(sched.getActiveCount()).toBe(2);
+    sched.reschedule(['0 17 * * *'], false);
+    expect(sched.getActiveCount()).toBe(0);
     sched.stop();
   });
 });

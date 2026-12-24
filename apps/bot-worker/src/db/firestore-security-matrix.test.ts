@@ -29,12 +29,15 @@ describe('Firestore security access-control matrix (static)', () => {
     expect(rules).toMatch(/exists\(allowedUserPath\(\)\)/);
   });
 
-  it('staff: shipments read/update allow; allowed_users/monitored_groups write reject', () => {
+  it('staff: shipments read/create/update allow; allowed_users/monitored_groups write reject', () => {
     expect(rules).toMatch(/match \/shipments\/\{[^}]+\}[\s\S]*?allow read:\s*if isStaff\(\)/);
+    expect(rules).toMatch(/match \/shipments\/\{[^}]+\}[\s\S]*?allow create:\s*if isStaff\(\)/);
     expect(rules).toMatch(/match \/shipments\/\{[^}]+\}[\s\S]*?allow update:\s*if isStaff\(\)/);
-    expect(rules).toMatch(/match \/allowed_users\/\{[^}]+\}[\s\S]*?allow write:\s*if isAdmin\(\)/);
     expect(rules).toMatch(
-      /match \/monitored_groups\/\{[^}]+\}[\s\S]*?allow write:\s*if isAdmin\(\)/,
+      /match \/allowed_users\/\{[^}]+\}[\s\S]*?allow create, update:\s*if isAdmin\(\)/,
+    );
+    expect(rules).toMatch(
+      /match \/monitored_groups\/\{[^}]+\}[\s\S]*?allow create, update:\s*if isAdmin\(\)/,
     );
   });
 

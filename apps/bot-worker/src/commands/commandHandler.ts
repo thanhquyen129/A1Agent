@@ -26,6 +26,8 @@ interface CommandHandlerDeps {
   getStatus: () => BotStatusSnapshot;
   /** Optional internal report recipient when group has no reportRecipientGroupId. */
   defaultReportGroupId?: string | undefined;
+  /** CR-03: dynamic lookup for default report group ID from Firestore bot_settings. */
+  getDefaultReportGroupId?: () => string | undefined;
 }
 
 function isoToVi(iso: string): string {
@@ -202,10 +204,14 @@ export class CommandHandler {
     });
   }
 
+  private resolveDefaultReportGroupId(): string | undefined {
+    return this.deps.getDefaultReportGroupId?.() ?? this.deps.defaultReportGroupId;
+  }
+
   async runDailyCron(now: Date = new Date()): Promise<void> {
     const dateIso = toFlightDateInVn(now);
     const groups = this.deps.groups.listActive().filter((g) => g.dailyReportEnabled);
-    const replyFallback = this.deps.defaultReportGroupId;
+    const replyFallback = this.resolveDefaultReportGroupId();
     await this.exportPeriod({
       fromIso: dateIso,
       toIso: dateIso,
@@ -213,6 +219,20 @@ export class CommandHandler {
       groups,
       replyGroupId: replyFallback ?? groups[0]?.groupId ?? '',
       perGroupRecipient: true,
+    });
+  }
+
+  /** CR-03: send today's report into the chosen default report group via SendQueue. */
+  async sendTestReport(targetGroupId: string, now: Date = new Date()): Promise<void> {
+    const dateIso = toFlightDateInVn(now);
+    const groups = this.deps.groups.listActive();
+    await this.exportPeriod({
+      fromIso: dateIso,
+      toIso: dateIso,
+      label: isoToVi(dateIso),
+      groups,
+      replyGroupId: targetGroupId,
+      perGroupRecipient: false,
     });
   }
 
@@ -260,7 +280,7 @@ export class CommandHandler {
         sheetName: g.excelSheetName || undefined,
       });
       const target = params.perGroupRecipient
-        ? recipientFor(g, this.deps.defaultReportGroupId)
+        ? recipientFor(g, this.resolveDefaultReportGroupId())
         : params.replyGroupId;
       await this.enqueueText(target, msg);
       await this.enqueueFile(target, exported.filename, Buffer.from(exported.buffer));

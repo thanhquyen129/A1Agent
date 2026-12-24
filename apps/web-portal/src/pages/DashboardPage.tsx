@@ -1,21 +1,25 @@
 import type { ShipmentRecord } from '@a1agent/shared';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { CreateShipmentModal } from '../components/CreateShipmentModal.js';
 import { EditShipmentModal } from '../components/EditShipmentModal.js';
 import { FilterBar, type FilterState } from '../components/FilterBar.js';
 import { KpiCards } from '../components/KpiCards.js';
 import { RawMessageModal } from '../components/RawMessageModal.js';
 import { ShipmentsTable } from '../components/ShipmentsTable.js';
 import { dateRangeLabel, resolvePresetRange, todayIsoInHcm } from '../lib/dates.js';
-import { awbMatchesSearch } from '../lib/format.js';
+import { shipmentMatchesSearch } from '../lib/format.js';
 import { type PortalUser } from '../services/authService.js';
 import { downloadConsolidated, downloadSplitByGroup } from '../services/excelDownload.js';
 import {
   computeKpiTotals,
+  confirmShipmentOk,
+  createManualShipment,
   listMonitoredGroups,
   resolveGroupName,
   subscribeShipmentsInRange,
   updateShipment,
+  type ManualShipmentInput,
   type ShipmentUpdateInput,
 } from '../services/shipmentService.js';
 
@@ -38,6 +42,8 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editRow, setEditRow] = useState<ShipmentRecord | null>(null);
   const [rawRow, setRawRow] = useState<ShipmentRecord | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [excelBusy, setExcelBusy] = useState(false);
   const [excelError, setExcelError] = useState<string | null>(null);
 
@@ -61,7 +67,7 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
       if (filter.needsCheckOnly && r.status !== 'NEEDS_CHECK' && r.status !== 'UPDATED') {
         return false;
       }
-      if (!awbMatchesSearch(r.awbNumber, filter.awbQuery)) return false;
+      if (!shipmentMatchesSearch(r, filter.awbQuery)) return false;
       return true;
     });
   }, [rows, filter]);
@@ -74,6 +80,24 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
   ) => {
     if (!editRow) return;
     await updateShipment(editRow, { ...input, actorEmail: user.email });
+  };
+
+  const handleConfirmOk = async (row: ShipmentRecord) => {
+    const key = row.id ?? row.awbNumber;
+    setConfirmingId(key);
+    setLoadError(null);
+    try {
+      await confirmShipmentOk(row, user.email);
+    } catch (err) {
+      console.error('[confirm-ok]', err);
+      setLoadError('Không xác nhận được dòng này. Vui lòng thử lại.');
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
+  const handleCreateManual = async (input: ManualShipmentInput) => {
+    await createManualShipment(input);
   };
 
   const triggerDownload = (blob: Blob, filename: string) => {
@@ -163,6 +187,13 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
+          className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white"
+          onClick={() => setShowCreateModal(true)}
+        >
+          + Thêm vận đơn thủ công
+        </button>
+        <button
+          type="button"
           disabled={excelBusy}
           className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold uppercase tracking-wide text-white disabled:opacity-50"
           onClick={() => void exportByGroup()}
@@ -186,8 +217,18 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
         groupNameFor={groupNameFor}
         onEdit={setEditRow}
         onViewRaw={setRawRow}
+        onConfirmOk={handleConfirmOk}
+        confirmingId={confirmingId}
       />
 
+      {showCreateModal ? (
+        <CreateShipmentModal
+          groups={groups}
+          actorEmail={user.email}
+          onClose={() => setShowCreateModal(false)}
+          onCreate={handleCreateManual}
+        />
+      ) : null}
       {editRow ? (
         <EditShipmentModal
           shipment={editRow}
@@ -219,10 +260,10 @@ function DashboardLayout({
         {user.role === 'admin' && onOpenAdmin ? (
           <button
             type="button"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50"
             onClick={onOpenAdmin}
           >
-            Quản trị bot
+            Cài đặt
           </button>
         ) : null}
       </header>

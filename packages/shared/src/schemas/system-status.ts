@@ -33,5 +33,9 @@ export const SystemStatusSchema = z.object({
   geminiDailyCallLimit: z.number().int().positive().default(500),
   geminiDailyTokenLimit: z.number().int().positive().default(1_500_000),
   budgetCircuitOpen: z.boolean().default(false),
+  // CR-03 — latest Drive backup metadata shown in System tab
+  lastBackupAt: z.string().nullable().optional(),
+  lastBackupFileName: z.string().nullable().optional(),
+  lastBackupFolderUrl: z.string().nullable().optional(),
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;

@@ -23,6 +23,9 @@ interface SystemStatusSnapshot {
   geminiDailyCallLimit: number;
   geminiDailyTokenLimit: number;
   budgetCircuitOpen: boolean;
+  lastBackupAt?: string | null;
+  lastBackupFileName?: string | null;
+  lastBackupFolderUrl?: string | null;
 }
 
 export interface SystemStatusWriter {
@@ -32,6 +35,11 @@ export interface SystemStatusWriter {
   setOutboundCircuitOpen(open: boolean): Promise<void>;
   heartbeat(): Promise<void>;
   syncGeminiQuota(): Promise<void>;
+  recordBackupResult(info: {
+    at: string;
+    fileName: string;
+    folderUrl?: string | null;
+  }): Promise<void>;
   getSnapshot(): SystemStatusSnapshot;
   writeShutdownAudit(note: string): Promise<void>;
 }
@@ -135,6 +143,18 @@ export function createSystemStatusWriter(opts?: {
         geminiDailyCallLimit: env.GEMINI_MAX_DAILY_CALLS,
         geminiDailyTokenLimit: env.GEMINI_MAX_DAILY_TOKENS,
         budgetCircuitOpen: usage.state === 'OPEN',
+      });
+    },
+
+    async recordBackupResult(info: {
+      at: string;
+      fileName: string;
+      folderUrl?: string | null;
+    }): Promise<void> {
+      await apply({
+        lastBackupAt: info.at,
+        lastBackupFileName: info.fileName,
+        lastBackupFolderUrl: info.folderUrl ?? null,
       });
     },
 

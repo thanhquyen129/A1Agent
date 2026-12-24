@@ -94,4 +94,52 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
       ),
     ).toBe(true);
   });
+
+  it('CR-03: locks zalo_groups/zalo_contacts writes, validates bot_commands & bot_settings', () => {
+    for (const docName of ['zalo_groups', 'zalo_contacts']) {
+      const b = rules.match(new RegExp(`match /system_status/${docName}[\\s\\S]*?\\n\\s*\\}`));
+      expect(b, docName).toBeTruthy();
+      expect(b![0]).toMatch(/allow read:\s*if isAdmin\(\)/);
+      expect(b![0]).toMatch(/allow write:\s*if false/);
+    }
+    const cmds = rules.match(/match \/system_status\/bot_commands[\s\S]*?\n\s*\}/);
+    expect(cmds).toBeTruthy();
+    expect(cmds![0]).toMatch(/allow create, update:\s*if isAdmin\(\) && isValidBotCommand\(\)/);
+    expect(cmds![0]).toMatch(/allow delete:\s*if false/);
+    expect(rules).toMatch(/lastRequestedBy == request\.auth\.token\.email/);
+
+    const settings = rules.match(/match \/system_config\/bot_settings[\s\S]*?\n\s*\}/);
+    expect(settings).toBeTruthy();
+    expect(settings![0]).toMatch(/allow read:\s*if isStaff\(\)/);
+    expect(settings![0]).toMatch(
+      /allow create, update:\s*if isAdmin\(\) && isValidBotSettings\(\)/,
+    );
+    expect(settings![0]).toMatch(/allow delete:\s*if false/);
+    expect(rules).toMatch(/reportSchedules\.size\(\) <= 3/);
+    expect(rules).toMatch(/updatedBy == request\.auth\.token\.email/);
+  });
+
+  it('CR-03: allowed_users blocks self-delete/self-demote, monitored_groups/senders use hasOnly, staff can create manual shipment', () => {
+    const users = rules.match(/match \/allowed_users\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(users).toBeTruthy();
+    expect(users![0]).toMatch(/keys\(\)\.hasOnly\(\[/);
+    expect(users![0]).toMatch(/email != request\.auth\.token\.email/);
+    expect(users![0]).toMatch(
+      /allow delete:\s*if isAdmin\(\) && email != request\.auth\.token\.email/,
+    );
+
+    const senders = rules.match(/match \/allowed_command_senders\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(senders).toBeTruthy();
+    expect(senders![0]).toMatch(/keys\(\)\.hasOnly\(\[/);
+    expect(senders![0]).toMatch(/senderId == uid/);
+
+    const groups = rules.match(/match \/monitored_groups\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(groups).toBeTruthy();
+    expect(groups![0]).toMatch(/keys\(\)\.hasOnly\(\[/);
+    expect(groups![0]).toMatch(/groupId == groupId/);
+
+    const shipments = rules.match(/match \/shipments\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(shipments).toBeTruthy();
+    expect(shipments![0]).toMatch(/allow create:\s*if isStaff\(\) && isValidManualShipment\(\)/);
+  });
 });

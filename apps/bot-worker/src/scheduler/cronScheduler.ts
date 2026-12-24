@@ -15,13 +15,16 @@ interface CronSchedulerOptions {
  */
 export class CronScheduler {
   private tasks: ScheduledTask[] = [];
+  private schedules: string[];
 
-  constructor(private readonly opts: CronSchedulerOptions) {}
+  constructor(private readonly opts: CronSchedulerOptions) {
+    this.schedules = [...opts.schedules];
+  }
 
   start(): void {
     this.stop();
     const tz = this.opts.timezone ?? 'Asia/Ho_Chi_Minh';
-    for (const expr of this.opts.schedules) {
+    for (const expr of this.schedules) {
       if (!cron.validate(expr)) {
         log.error({ expr }, 'invalid_cron_expression');
         throw new Error(`Invalid cron expression: ${expr}`);
@@ -38,6 +41,21 @@ export class CronScheduler {
       this.tasks.push(task);
       log.info({ expr, timezone: tz }, 'cron_schedule_registered');
     }
+  }
+
+  /** CR-03: dynamically update cron schedules without restarting PM2. */
+  reschedule(nextSchedules: string[], enabled: boolean): void {
+    this.schedules = [...nextSchedules];
+    this.stop();
+    if (!enabled || this.schedules.length === 0) {
+      log.info({ enabled, count: this.schedules.length }, 'cron_scheduler_paused');
+      return;
+    }
+    this.start();
+  }
+
+  getActiveCount(): number {
+    return this.tasks.length;
   }
 
   stop(): void {

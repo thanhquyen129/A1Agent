@@ -87,11 +87,11 @@ export function FilterBar({ groups, value, onChange }: FilterBarProps) {
           />
         </label>
 
-        <label className="min-w-[10rem] flex-1 flex-col gap-1 text-sm font-medium text-slate-700 md:flex">
-          Tìm số vận đơn
+        <label className="min-w-[14rem] flex-1 flex-col gap-1 text-sm font-medium text-slate-700 md:flex">
+          Tìm nhanh (AWB / Chuyến bay / Chặng / Khách)
           <input
             type="search"
-            placeholder="Nhập AWB..."
+            placeholder="Nhập AWB, chuyến bay, chặng hoặc tên khách..."
             className="rounded-lg border border-slate-300 px-3 py-2 text-base"
             value={value.awbQuery}
             onChange={(e) => onChange({ ...value, awbQuery: e.target.value })}
@@ -105,7 +105,7 @@ export function FilterBar({ groups, value, onChange }: FilterBarProps) {
             checked={value.needsCheckOnly}
             onChange={(e) => onChange({ ...value, needsCheckOnly: e.target.checked })}
           />
-          Chỉ dòng cần kiểm tra
+          Chỉ xem dòng cần kiểm tra
         </label>
       </div>
     </section>

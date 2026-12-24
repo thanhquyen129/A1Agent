@@ -3,6 +3,7 @@ import {
   MonitoredGroupSchema,
   ShipmentRecordSchema,
   SystemStatusSchema,
+  type CargoType,
   type MessageTemplate,
   type MonitoredGroup,
   type ShipmentRecord,
@@ -26,7 +27,6 @@ import {
 import { isCountableForKpi } from '../lib/status.js';
 import { writeAuditLog } from './auditService.js';
 import {
-  demoAllowedUsers,
   demoGroupName,
   demoGroups,
   demoShipments,
@@ -205,6 +205,92 @@ export async function updateShipment(
   return updated;
 }
 
+export interface ManualShipmentInput {
+  flightDate: string;
+  groupId: string;
+  billName: string;
+  route: string;
+  flightNumber: string;
+  flightTime: string;
+  awbNumber: string;
+  cargoType: CargoType;
+  pieces: number;
+  weightKg: number;
+  securityFeeVnd: number;
+  notes: string;
+  actorEmail: string;
+}
+
+export async function confirmShipmentOk(
+  shipment: ShipmentRecord,
+  actorEmail: string,
+): Promise<ShipmentRecord> {
+  return updateShipment(shipment, {
+    pieces: shipment.pieces,
+    weightKg: shipment.weightKg,
+    securityFeeVnd: shipment.securityFeeVnd,
+    notes: shipment.notes ?? '',
+    status: 'OK',
+    markReviewed: true,
+    actorEmail,
+  });
+}
+
+export async function createManualShipment(input: ManualShipmentInput): Promise<ShipmentRecord> {
+  const now = new Date().toISOString();
+  const id = `manual_${crypto.randomUUID()}`;
+  const cleanAwb = input.awbNumber.replace(/\s+/g, '').toUpperCase();
+  const record = ShipmentRecordSchema.parse({
+    id,
+    groupId: input.groupId.trim() || 'manual',
+    flightDate: input.flightDate,
+    billName: input.billName.trim(),
+    route: input.route.trim().toUpperCase(),
+    flightNumber: input.flightNumber.trim().toUpperCase(),
+    flightTime: input.flightTime.trim(),
+    awbNumber: cleanAwb,
+    cargoType: input.cargoType,
+    pieces: input.pieces,
+    weightKg: input.weightKg,
+    securityFeeVnd: input.securityFeeVnd,
+    notes: input.notes.trim(),
+    status: 'OK',
+    checkReasons: [],
+    parserSource: 'manual',
+    rawText: `Tạo thủ công trên cổng web bởi ${input.actorEmail}`,
+    sourceMessageId: id,
+    revisionHistory: [],
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (isDemoModeActive()) {
+    demoShipments.unshift(record);
+    notifyDemoShipmentListeners();
+  } else {
+    const db = getFirestoreDb();
+    await setDoc(doc(db, 'shipments', id), record);
+  }
+
+  await writeAuditLog({
+    actorEmail: input.actorEmail,
+    action: 'shipment.create_manual',
+    entityType: 'shipment',
+    entityId: id,
+    after: {
+      awbNumber: record.awbNumber,
+      billName: record.billName,
+      pieces: record.pieces,
+      weightKg: record.weightKg,
+      securityFeeVnd: record.securityFeeVnd,
+      status: record.status,
+    },
+    note: 'Tạo vận đơn thủ công từ bảng kê',
+  });
+
+  return record;
+}
+
 export async function listMonitoredGroups(): Promise<MonitoredGroup[]> {
   if (isDemoModeActive()) {
     return [...demoGroups];
@@ -298,50 +384,38 @@ export async function upsertMonitoredGroup(
   group: MonitoredGroup,
   actorEmail: string,
 ): Promise<void> {
+  const now = new Date().toISOString();
+  const cleanPayload: Record<string, unknown> = {
+    groupId: group.groupId,
+    groupName: group.groupName,
+    enabled: group.enabled,
+    active: group.active,
+    timezone: group.timezone,
+    dailyReportEnabled: group.dailyReportEnabled,
+    excelSheetName: group.excelSheetName,
+    cutoffTime: group.cutoffTime,
+    reportRecipientGroupId: group.reportRecipientGroupId,
+    ...(group.notes !== undefined ? { notes: group.notes } : {}),
+    updatedAt: now,
+    updatedBy: actorEmail,
+  };
   if (isDemoModeActive()) {
     const idx = demoGroups.findIndex((g) => g.groupId === group.groupId);
     if (idx >= 0) demoGroups[idx] = group;
     else demoGroups.push(group);
   } else {
     const db = getFirestoreDb();
-    await setDoc(doc(db, 'monitored_groups', group.groupId), group, { merge: true });
+    await setDoc(doc(db, 'monitored_groups', group.groupId), cleanPayload, { merge: true });
   }
   await writeAuditLog({
     actorEmail,
     action: 'monitored_group.upsert',
     entityType: 'monitored_group',
     entityId: group.groupId,
-    after: { groupName: group.groupName, active: group.active },
+    after: {
+      groupName: group.groupName,
+      active: group.active,
+      excelSheetName: group.excelSheetName,
+    },
   });
-}
-
-export async function upsertAllowedUser(
-  user: { email: string; role: 'staff' | 'admin'; active: boolean; displayName?: string },
-  actorEmail: string,
-): Promise<void> {
-  if (isDemoModeActive()) {
-    const idx = demoAllowedUsersIndex(user.email);
-    const row = {
-      email: user.email,
-      role: user.role,
-      active: user.active,
-      ...(user.displayName ? { displayName: user.displayName } : {}),
-    };
-    if (idx >= 0) demoAllowedUsers[idx] = row;
-    else demoAllowedUsers.push(row);
-    return;
-  }
-  const db = getFirestoreDb();
-  await setDoc(doc(db, 'allowed_users', user.email), user, { merge: true });
-  await writeAuditLog({
-    actorEmail,
-    action: 'allowed_user.upsert',
-    entityType: 'allowed_user',
-    entityId: user.email,
-    after: { role: user.role, active: user.active },
-  });
-}
-
-function demoAllowedUsersIndex(email: string): number {
-  return demoAllowedUsers.findIndex((u) => u.email === email);
 }

@@ -41,7 +41,7 @@ describe('FilterBar', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<FilterBar groups={groups} value={baseFilter} onChange={onChange} />);
-    await user.click(screen.getByLabelText(/Chỉ dòng cần kiểm tra/i));
+    await user.click(screen.getByLabelText(/Chỉ xem dòng cần kiểm tra/i));
     expect(onChange).toHaveBeenCalled();
   });
 });

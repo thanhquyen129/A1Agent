@@ -444,4 +444,198 @@ describe('ZaloMessagingGateway orchestrator', () => {
     rmSync(dir, { recursive: true, force: true });
     await gw.disconnect();
   });
+
+  it('CR-03 listJoinedGroups batches getGroupInfo with jitter and tolerates batch errors', async () => {
+    const sleeps: number[] = [];
+    const groupIds = Array.from({ length: 20 }, (_, i) => `g${i + 1}`);
+    const gridVerMap = Object.fromEntries(groupIds.map((id) => [id, '1']));
+    let batchCall = 0;
+    const api = mockApi({
+      getAllGroups: async () => ({ version: '1', gridVerMap }),
+      getGroupInfo: async (ids) => {
+        batchCall += 1;
+        if (batchCall === 2) {
+          throw new Error('rate limited batch 2');
+        }
+        const arr = Array.isArray(ids) ? ids : [ids];
+        return {
+          gridInfoMap: Object.fromEntries(
+            arr.map((id, idx) => [
+              id,
+              {
+                groupId: idx === 1 ? undefined : id,
+                name: idx === 1 ? '' : `Nhóm ${id}`,
+                avt: idx === 0 ? 'https://img/a.png' : '',
+                fullAvt: idx === 1 ? 'https://img/full.png' : '',
+                totalMember: idx === 1 ? undefined : 10 + idx,
+              },
+            ]),
+          ),
+        };
+      },
+    });
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+      },
+      zcaFactory: { loginQR: async () => api },
+    });
+
+    await expect(gw.listJoinedGroups()).rejects.toThrow(/not initialized/);
+    await gw.initialize();
+    const groups = await gw.listJoinedGroups();
+    expect(groups).toHaveLength(18);
+    expect(sleeps).toHaveLength(1);
+    expect(sleeps[0]!).toBeGreaterThanOrEqual(300);
+    expect(sleeps[0]!).toBeLessThanOrEqual(800);
+    await gw.disconnect();
+  });
+
+  it('CR-03 listSelectableContacts scans only target groups + friends and merges profiles', async () => {
+    const api = mockApi({
+      getGroupInfo: async () => ({
+        gridInfoMap: {
+          g1: {
+            groupId: 'g1',
+            name: 'Netpost',
+            currentMems: [{ id: 'u1', dName: 'Nguyễn An', avatar: 'https://img/u1.png' }],
+            memberIds: ['u1', 'u2'],
+            memVerList: ['u3_0'],
+          },
+        },
+      }),
+      getUserInfo: async () => ({
+        changed_profiles: {
+          u2: { userId: 'u2', displayName: 'Trần Bình', avatar: '' },
+          u3_0: { userId: 'u3', zaloName: 'Lê Cường', avatar: 'https://img/u3.png' },
+        },
+      }),
+      getAllFriends: async () => [
+        { userId: 'u2', displayName: 'Trần Bình Friend', avatar: 'https://img/u2.png' },
+        { userId: 'u4', displayName: 'Phạm Dung', avatar: 'https://img/u4.png' },
+      ],
+    });
+    const writer = createSystemStatusWriter();
+    const gw = new ZaloMessagingGateway({
+      statusWriter: writer,
+      sleepFn: async () => undefined,
+      zcaFactory: { loginQR: async () => api },
+    });
+    await gw.initialize();
+    const contacts = await gw.listSelectableContacts(['g1', 'g1']);
+    expect(contacts.map((c) => c.uid)).toEqual(expect.arrayContaining(['u1', 'u2', 'u3', 'u4']));
+    const u2 = contacts.find((c) => c.uid === 'u2');
+    expect(u2?.source).toBe('GROUP_MEMBER');
+    expect(u2?.avatarUrl).toBe('https://img/u2.png');
+    const u4 = contacts.find((c) => c.uid === 'u4');
+    expect(u4?.source).toBe('FRIEND');
+    await gw.disconnect();
+  });
+
+  it('CR-03 catalog helpers handle missing APIs, empty groups, and failing sub-calls gracefully', async () => {
+    const apiNoCatalog = mockApi();
+    const gw1 = new ZaloMessagingGateway({
+      statusWriter: createSystemStatusWriter(),
+      sleepFn: async () => undefined,
+      zcaFactory: { loginQR: async () => apiNoCatalog },
+    });
+    await expect(gw1.listSelectableContacts(['g1'])).rejects.toThrow(/not initialized/);
+    await gw1.initialize();
+    expect(await gw1.listJoinedGroups()).toEqual([]);
+    expect(await gw1.listSelectableContacts([])).toEqual([]);
+    await gw1.disconnect();
+
+    const apiFailing = mockApi({
+      getAllGroups: async () => ({ gridVerMap: {} }),
+      getGroupInfo: async () => {
+        throw new Error('group batch fail');
+      },
+      getUserInfo: async () => {
+        throw new Error('user batch fail');
+      },
+      getAllFriends: async () => {
+        throw new Error('friends fail');
+      },
+    });
+    const gw2 = new ZaloMessagingGateway({
+      statusWriter: createSystemStatusWriter(),
+      sleepFn: async () => undefined,
+      zcaFactory: {
+        loginQR: async () => apiFailing,
+        loginWithSession: async () => apiFailing,
+      },
+    });
+    await gw2.initialize();
+    expect(await gw2.listJoinedGroups()).toEqual([]);
+    expect(await gw2.listSelectableContacts(['g1', 'g2'])).toEqual([]);
+    await gw2.disconnect();
+
+    // Multi-group member deduplication + getUserInfo batch failure resilience
+    const apiUserFail = mockApi({
+      getGroupInfo: async () => ({
+        gridInfoMap: {
+          g1: {
+            groupId: 'g1',
+            currentMems: [{ id: 'u1', dName: 'An' }],
+            memberIds: ['u2'],
+          },
+          g2: {
+            groupId: 'g2',
+            currentMems: [{ id: 'u1', dName: 'An' }],
+            memberIds: ['u2'],
+          },
+        },
+      }),
+      getUserInfo: async () => {
+        throw new Error('userInfo fail');
+      },
+      getAllFriends: async () => [
+        { userId: '', displayName: 'Invalid' },
+        { userId: 'u5', displayName: 'Zoe' },
+      ],
+    });
+    const gw3 = new ZaloMessagingGateway({
+      statusWriter: createSystemStatusWriter(),
+      sleepFn: async () => undefined,
+      zcaFactory: {
+        loginQR: async () => apiUserFail,
+        loginWithSession: async () => apiUserFail,
+      },
+    });
+    await gw3.initialize();
+    const res3 = await gw3.listSelectableContacts(['g1', 'g2']);
+    expect(res3.find((c) => c.uid === 'u1')?.groupIds).toEqual(['g1', 'g2']);
+    expect(res3.find((c) => c.uid === 'u5')?.source).toBe('FRIEND');
+
+    // Multi-batch user info (>18 missing UIDs triggers second user batch jitter)
+    const manyIds = Array.from({ length: 20 }, (_, i) => `m${i + 1}`);
+    const apiManyUsers = mockApi({
+      getGroupInfo: async () => ({
+        gridInfoMap: { g1: { groupId: 'g1', memberIds: manyIds } },
+      }),
+      getUserInfo: async (ids) => {
+        const arr = Array.isArray(ids) ? ids : [ids];
+        return {
+          changed_profiles: Object.fromEntries(
+            arr.map((u) => [u, { userId: u, displayName: `User ${u}` }]),
+          ),
+        };
+      },
+    });
+    const gw4 = new ZaloMessagingGateway({
+      statusWriter: createSystemStatusWriter(),
+      sleepFn: async () => undefined,
+      zcaFactory: {
+        loginQR: async () => apiManyUsers,
+        loginWithSession: async () => apiManyUsers,
+      },
+    });
+    await gw4.initialize();
+    const res4 = await gw4.listSelectableContacts(['g1']);
+    expect(res4).toHaveLength(20);
+    await gw4.disconnect();
+    await gw3.disconnect();
+  });
 });

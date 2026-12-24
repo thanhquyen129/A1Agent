@@ -95,6 +95,46 @@ for (const key of ['id', 'name', 'sampleMessage', 'fieldAliases', 'enabled', 'pr
   if (!tmpl[0].includes(`'${key}'`)) fail(`message_templates schema missing key ${key}`);
 }
 
+// CR-03 checks: zalo_groups, zalo_contacts, bot_commands, bot_settings, allowed_users self-delete guard, manual shipment create
+for (const docName of ['zalo_groups', 'zalo_contacts']) {
+  const b = rules.match(new RegExp(`match /system_status/${docName}[\\s\\S]*?\\n\\s*\\}`));
+  if (!b) fail(`missing match /system_status/${docName}`);
+  if (!/allow read:\s*if isAdmin\(\)/.test(b[0]) || !/allow write:\s*if false/.test(b[0])) {
+    fail(`system_status/${docName} must be admin read, write false`);
+  }
+}
+const cmdBlock = rules.match(/match \/system_status\/bot_commands[\s\S]*?\n\s*\}/);
+if (
+  !cmdBlock ||
+  !/isValidBotCommand\(\)/.test(cmdBlock[0]) ||
+  !/allow delete:\s*if false/.test(cmdBlock[0])
+) {
+  fail('system_status/bot_commands must enforce isValidBotCommand() and deny delete');
+}
+const cfgBlock = rules.match(/match \/system_config\/bot_settings[\s\S]*?\n\s*\}/);
+if (
+  !cfgBlock ||
+  !/allow read:\s*if isStaff\(\)/.test(cfgBlock[0]) ||
+  !/isValidBotSettings\(\)/.test(cfgBlock[0]) ||
+  !/allow delete:\s*if false/.test(cfgBlock[0])
+) {
+  fail('system_config/bot_settings must enforce staff read, isValidBotSettings(), and deny delete');
+}
+if (
+  !/allow delete:\s*if isAdmin\(\)\s*&&\s*email\s*!=\s*request\.auth\.token\.email/.test(
+    allowedUsers[0],
+  )
+) {
+  fail('allowed_users must forbid admin self-delete in Rules');
+}
+const shipBlock = rules.match(/match \/shipments\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+if (
+  !shipBlock ||
+  !/allow create:\s*if isStaff\(\)\s*&&\s*isValidManualShipment\(\)/.test(shipBlock[0])
+) {
+  fail('shipments must allow staff create with isValidManualShipment()');
+}
+
 // Indexes JSON parse + required composite shapes
 let indexes;
 try {
