@@ -46,7 +46,7 @@ describe('excelExporter', () => {
     expect(statusToViLabel('UPDATED')).toBe('ĐÃ CẬP NHẬT');
   });
 
-  it('exportGroupWorkbook: 14 columns, SUMIF formulas, warn/cancel fills, Vietnamese intact', async () => {
+  it('exportGroupWorkbook: 15 columns with Thời gian báo tin, SUMIF(O5:O8), warn/cancel fills, Vietnamese intact', async () => {
     const rows = [
       sample({
         awbNumber: '809-20125081',
@@ -54,6 +54,7 @@ describe('excelExporter', () => {
         pieces: 9,
         weightKg: 106,
         securityFeeVnd: 200000,
+        sourceMessageSentAt: '2026-12-11T10:42:00.000Z',
       }),
       sample({
         awbNumber: '809-20125082',
@@ -63,6 +64,7 @@ describe('excelExporter', () => {
         securityFeeVnd: 0,
         checkReasons: ['Đọc từ ảnh'],
         attachmentUrl: 'https://drive.google.com/file/d/abc',
+        createdAt: '2026-12-10T15:15:00.000Z',
       }),
       sample({
         awbNumber: '809-20125083',
@@ -112,10 +114,13 @@ describe('excelExporter', () => {
     const piecesFormula = formulaOf(totalRow.getCell(9));
     const weightFormula = formulaOf(totalRow.getCell(10));
     const feeFormula = formulaOf(totalRow.getCell(11));
-    expect(piecesFormula).toMatch(/SUMIF/i);
+    expect(EXCEL_COLUMNS).toHaveLength(15);
+    expect(EXCEL_COLUMNS[13]).toBe('Thời gian báo tin');
+    expect(EXCEL_COLUMNS[14]).toBe('Trạng thái kiểm tra');
+    expect(piecesFormula).toMatch(/SUMIF\(O5:O8/i);
     expect(piecesFormula).toContain('ĐÃ HỦY');
-    expect(weightFormula).toMatch(/SUMIF/i);
-    expect(feeFormula).toMatch(/SUMIF/i);
+    expect(weightFormula).toMatch(/SUMIF\(O5:O8/i);
+    expect(feeFormula).toMatch(/SUMIF\(O5:O8/i);
 
     const warnFill = sheet!.getRow(6).getCell(1).fill as ExcelJS.FillPattern;
     expect(warnFill.fgColor?.argb?.toUpperCase()).toBe('FFFFF3CD');
@@ -123,7 +128,11 @@ describe('excelExporter', () => {
     expect(cancelFont?.strike).toBe(true);
 
     expect(String(sheet!.getRow(5).getCell(3).value)).toBe('Netpost');
-    expect(String(sheet!.getRow(5).getCell(15).value)).toContain('tiếng Việt');
+    expect(String(sheet!.getRow(5).getCell(14).value)).toBe('11/12/2026 17:42');
+    expect(String(sheet!.getRow(5).getCell(15).value)).toBe('OK');
+    expect(String(sheet!.getRow(5).getCell(16).value)).toContain('tiếng Việt');
+    expect(String(sheet!.getRow(6).getCell(14).value)).toBe('10/12/2026 22:15');
+    expect(String(sheet!.getRow(6).getCell(15).value)).toBe('CẦN KIỂM TRA');
 
     const updatedFill = sheet!.getRow(8).getCell(1).fill as ExcelJS.FillPattern;
     expect(updatedFill.fgColor?.argb?.toUpperCase()).toBe('FFFFF3CD');

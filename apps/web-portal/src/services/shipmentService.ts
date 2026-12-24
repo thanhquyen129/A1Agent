@@ -259,6 +259,7 @@ export async function createManualShipment(input: ManualShipmentInput): Promise<
     parserSource: 'manual',
     rawText: `Tạo thủ công trên cổng web bởi ${input.actorEmail}`,
     sourceMessageId: id,
+    sourceMessageSentAt: now,
     revisionHistory: [],
     createdAt: now,
     updatedAt: now,

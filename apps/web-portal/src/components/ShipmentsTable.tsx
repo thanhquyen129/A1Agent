@@ -1,4 +1,10 @@
-import { formatAwbDisplayVi, formatCheckReasonsVi, type ShipmentRecord } from '@a1agent/shared';
+import {
+  formatAwbDisplayVi,
+  formatCheckReasonsVi,
+  formatSentAtForTableVi,
+  resolveShipmentSentAtIso,
+  type ShipmentRecord,
+} from '@a1agent/shared';
 
 import { formatIsoDateVi } from '../lib/dates.js';
 import { formatVnd, formatWeightKg } from '../lib/format.js';
@@ -55,12 +61,16 @@ export function ShipmentsTable({
           {rows.map((row) => {
             const awb = formatAwbDisplayVi(row.awbNumber);
             const reasonsVi = formatCheckReasonsVi(row.checkReasons);
+            const sentLabel = formatSentAtForTableVi(resolveShipmentSentAtIso(row), row.flightDate);
             return (
               <tr
                 key={row.id ?? row.awbNumber}
                 className={`border-t border-slate-100 ${statusRowClassName(row.status)}`}
               >
-                <td className="px-3 py-2">{formatIsoDateVi(row.flightDate)}</td>
+                <td className="px-3 py-2 whitespace-nowrap">
+                  <div>{formatIsoDateVi(row.flightDate)}</div>
+                  {sentLabel ? <p className="mt-0.5 text-xs text-slate-500">{sentLabel}</p> : null}
+                </td>
                 <td className="px-3 py-2">{groupNameFor(row.groupId)}</td>
                 <td className="px-3 py-2">
                   {awb.isTemporary ? (

@@ -179,6 +179,8 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
         attachmentUrls: input.attachmentUrls ?? existing?.attachmentUrls ?? [],
         firestoreRevisionHistory,
         status: created ? record.status : 'UPDATED',
+        sourceMessageSentAt:
+          existing?.sourceMessageSentAt ?? record.sourceMessageSentAt ?? now.toISOString(),
         updatedAt: now.toISOString(),
         createdAt: existing?.createdAt ?? now.toISOString(),
       };
@@ -218,6 +220,11 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
         docId: params.docId,
         id: params.docId,
         checkReasons,
+        sourceMessageSentAt:
+          existing.sourceMessageSentAt ??
+          params.next.sourceMessageSentAt ??
+          existing.createdAt ??
+          now.toISOString(),
         firestoreRevisionHistory: [
           ...existing.firestoreRevisionHistory,
           {
@@ -272,6 +279,7 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
       ],
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
+      sourceMessageSentAt: shipment.sourceMessageSentAt ?? now.toISOString(),
     };
     await this.db.runTransaction(async (tx) => {
       tx.set('shipments', docId, { ...doc });

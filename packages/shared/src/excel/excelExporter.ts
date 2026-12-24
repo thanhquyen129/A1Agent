@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { formatAwbDisplayVi, formatCheckReasonsVi } from '../normalizers/check-reasons.js';
+import { formatExcelSentAtVi, resolveShipmentSentAtIso } from '../normalizers/message-time.js';
 import type { ShipmentRecord } from '../schemas/shipment.js';
 import { buildGroupExcelFilename, isoToDdMmYyyy, slugifyGroupName } from './filename.js';
 import { CANCELLED_STATUS_LABEL, statusToViLabel } from './status-label.js';
@@ -18,6 +19,7 @@ export const EXCEL_COLUMNS = [
   'Phí an ninh (VNĐ)',
   'Ghi chú / Phụ phí',
   'Chứng từ gốc',
+  'Thời gian báo tin',
   'Trạng thái kiểm tra',
 ] as const;
 
@@ -93,20 +95,20 @@ function autoFitWidth(
   }
 }
 
-function applyBrandHeader(sheet: ExcelJS.Worksheet, title: string): void {
-  sheet.mergeCells('A1:N1');
+function applyBrandHeader(sheet: ExcelJS.Worksheet, title: string, endCol = 'O'): void {
+  sheet.mergeCells(`A1:${endCol}1`);
   const r1 = sheet.getCell('A1');
   r1.value = 'CÔNG TY LSS LOGISTICS';
   r1.font = { name: 'Arial', size: 14, bold: true, color: { argb: NAVY } };
   r1.alignment = { horizontal: 'left', vertical: 'middle' };
 
-  sheet.mergeCells('A2:N2');
+  sheet.mergeCells(`A2:${endCol}2`);
   const r2 = sheet.getCell('A2');
   r2.value = title;
   r2.font = { name: 'Arial', size: 12, bold: true };
   r2.alignment = { horizontal: 'left', vertical: 'middle' };
 
-  sheet.mergeCells('A3:N3');
+  sheet.mergeCells(`A3:${endCol}3`);
   const r3 = sheet.getCell('A3');
   r3.value = 'Powered by A1 Logistics Platform';
   r3.font = { name: 'Arial', size: 9, italic: true };
@@ -124,15 +126,15 @@ function writeColumnHeaders(sheet: ExcelJS.Worksheet): void {
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     cell.border = thinBorder();
   });
-  // Hidden raw text column (O)
-  const rawHeader = header.getCell(15);
+  // Hidden raw text column (P)
+  const rawHeader = header.getCell(16);
   rawHeader.value = 'Nội dung gốc';
   rawHeader.font = { name: 'Arial', size: 10 };
-  sheet.getColumn(15).hidden = true;
+  sheet.getColumn(16).hidden = true;
 }
 
 function styleDataRow(row: ExcelJS.Row, status: ShipmentRecord['status']): void {
-  for (let c = 1; c <= 15; c += 1) {
+  for (let c = 1; c <= 16; c += 1) {
     const cell = row.getCell(c);
     cell.border = thinBorder();
     cell.font = { name: 'Arial', size: 11 };
@@ -197,9 +199,11 @@ function writeShipmentRows(sheet: ExcelJS.Worksheet, shipments: ExcelShipmentRow
       row.getCell(13).value = '';
     }
     row.getCell(13).alignment = { horizontal: 'center' };
-    row.getCell(14).value = statusLabel;
+    row.getCell(14).value = formatExcelSentAtVi(resolveShipmentSentAtIso(s));
     row.getCell(14).alignment = { horizontal: 'center' };
-    row.getCell(15).value = s.rawText;
+    row.getCell(15).value = statusLabel;
+    row.getCell(15).alignment = { horizontal: 'center' };
+    row.getCell(16).value = s.rawText;
     styleDataRow(row, s.status);
     rowIdx += 1;
   });
@@ -214,7 +218,7 @@ function writeTotalsRow(sheet: ExcelJS.Worksheet, dataEndRow: number): void {
 
   row.getCell(1).value = 'TỔNG CỘNG';
   row.getCell(1).font = { name: 'Arial', size: 11, bold: true };
-  for (let c = 1; c <= 14; c += 1) {
+  for (let c = 1; c <= 15; c += 1) {
     const cell = row.getCell(c);
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_BG } };
     cell.border = thinBorder();
@@ -222,17 +226,17 @@ function writeTotalsRow(sheet: ExcelJS.Worksheet, dataEndRow: number): void {
   }
 
   if (hasData) {
-    // Columns: I=pieces, J=weight, K=fee, N=status label
+    // Columns: I=pieces, J=weight, K=fee, O=status label
     row.getCell(9).value = {
-      formula: `SUMIF(N${DATA_START_ROW}:N${lastData},"<>${CANCELLED_STATUS_LABEL}",I${DATA_START_ROW}:I${lastData})`,
+      formula: `SUMIF(O${DATA_START_ROW}:O${lastData},"<>${CANCELLED_STATUS_LABEL}",I${DATA_START_ROW}:I${lastData})`,
     };
     row.getCell(9).numFmt = '#,##0';
     row.getCell(10).value = {
-      formula: `SUMIF(N${DATA_START_ROW}:N${lastData},"<>${CANCELLED_STATUS_LABEL}",J${DATA_START_ROW}:J${lastData})`,
+      formula: `SUMIF(O${DATA_START_ROW}:O${lastData},"<>${CANCELLED_STATUS_LABEL}",J${DATA_START_ROW}:J${lastData})`,
     };
     row.getCell(10).numFmt = '#,##0.##';
     row.getCell(11).value = {
-      formula: `SUMIF(N${DATA_START_ROW}:N${lastData},"<>${CANCELLED_STATUS_LABEL}",K${DATA_START_ROW}:K${lastData})`,
+      formula: `SUMIF(O${DATA_START_ROW}:O${lastData},"<>${CANCELLED_STATUS_LABEL}",K${DATA_START_ROW}:K${lastData})`,
     };
     row.getCell(11).numFmt = '#,##0';
   } else {
@@ -249,9 +253,9 @@ function finalizeSheet(sheet: ExcelJS.Worksheet, lastRow: number): void {
   sheet.views = [{ state: 'frozen', ySplit: HEADER_ROW }];
   sheet.autoFilter = {
     from: { row: HEADER_ROW, column: 1 },
-    to: { row: Math.max(HEADER_ROW, lastRow - 1), column: 14 },
+    to: { row: Math.max(HEADER_ROW, lastRow - 1), column: 15 },
   };
-  autoFitWidth(sheet, 14);
+  autoFitWidth(sheet, 15);
 }
 
 function fillDetailSheet(
@@ -310,7 +314,7 @@ export async function exportConsolidatedWorkbook(
   workbook.created = new Date();
 
   const tongHop = workbook.addWorksheet('TONG_HOP');
-  applyBrandHeader(tongHop, `BẢNG KÊ TỔNG HỢP — (${opts.dateLabel})`);
+  applyBrandHeader(tongHop, `BẢNG KÊ TỔNG HỢP — (${opts.dateLabel})`, 'F');
   const headers = [
     'Tên nhóm',
     'Tổng số vận đơn hợp lệ',

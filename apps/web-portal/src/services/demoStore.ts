@@ -54,6 +54,9 @@ Số kiện bay: 09 kiện= 106kg
       status: 'NEEDS_CHECK',
       checkReasons: ['Đọc từ ảnh — cần đối chiếu'],
       notes: '',
+      sourceMessageSentAt: `${flightDate}T10:42:00.000Z`,
+      createdAt: `${flightDate}T10:42:02.000Z`,
+      updatedAt: `${flightDate}T10:42:02.000Z`,
     },
     {
       ...base,
@@ -69,6 +72,9 @@ Số kiện bay: 09 kiện= 106kg
       securityFeeVnd: 0,
       status: 'OK',
       sourceMessageId: 'demo-msg-2',
+      sourceMessageSentAt: `${flightDate}T08:15:00.000Z`,
+      createdAt: `${flightDate}T08:15:02.000Z`,
+      updatedAt: `${flightDate}T08:15:02.000Z`,
       rawText: 'Báo hàng mẫu kho Nội Bài — đã kiểm tra.',
     },
     {

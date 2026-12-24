@@ -1,4 +1,8 @@
-import { toFlightDateInVn, type MonitoredGroup } from '@a1agent/shared';
+import {
+  compareShipmentsByFlightDateThenSentDesc,
+  toFlightDateInVn,
+  type MonitoredGroup,
+} from '@a1agent/shared';
 import { exportConsolidatedWorkbook, exportGroupWorkbook } from '@a1agent/shared/excel';
 import { createLogger } from '../ops/logger.js';
 import { type IShipmentRepository, type ShipmentDoc } from '../db/types.js';
@@ -257,12 +261,13 @@ export class CommandHandler {
     const lines: string[] = [];
 
     for (const g of params.groups) {
-      const docs = await this.deps.repo.listByFlightDateRange({
+      const rawDocs = await this.deps.repo.listByFlightDateRange({
         fromIso: params.fromIso,
         toIso: params.toIso,
         groupId: g.groupId,
         limit: 500,
       });
+      const docs = [...rawDocs].sort(compareShipmentsByFlightDateThenSentDesc);
       if (docs.length === 0) {
         lines.push(`• ${g.groupName}: không phát sinh vận đơn.`);
         continue;

@@ -3,6 +3,7 @@ import {
   normalizeRoute,
   parseDateVN,
   toFlightDateInVn,
+  toIsoTimestamp,
   type ParserSource,
   type ShipmentRecord,
 } from '@a1agent/shared';
@@ -42,6 +43,7 @@ export function draftsToShipments(params: DraftsToShipmentsParams): ShipmentReco
       status = 'NEEDS_CHECK';
     }
 
+    const sentAt = toIsoTimestamp(params.messageTimestamp);
     const record: ShipmentRecord = {
       groupId: params.groupId,
       flightDate: draft.flightDate ?? fallbackDate,
@@ -60,6 +62,7 @@ export function draftsToShipments(params: DraftsToShipmentsParams): ShipmentReco
       parserSource: params.parserSource,
       rawText: params.rawText,
       sourceMessageId: params.sourceMessageId,
+      ...(sentAt ? { sourceMessageSentAt: sentAt } : {}),
       revisionHistory: [],
     };
     setOptional(record, 'attachmentUrl', params.attachmentUrl);

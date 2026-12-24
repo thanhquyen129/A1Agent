@@ -6,6 +6,7 @@ import {
   parsePiecesAndWeight,
   parseVndAmount,
   toFlightDateInVn,
+  toIsoTimestamp,
   type ShipmentRecord,
 } from '@a1agent/shared';
 import { type GeminiQueue } from '../../ai/gemini-queue.js';
@@ -193,6 +194,7 @@ function mapRowsWithColumns(
     const pieces = parsedPw?.pieces ?? piecesFromCell;
     const weightKg = parsedPw?.weightKg ?? weightFromCell;
 
+    const sentAt = toIsoTimestamp(params.messageTimestamp);
     const record: ShipmentRecord = {
       groupId: params.groupId,
       flightDate: parseDateVN(pick(row, columns.flightDate)) ?? fallbackDate,
@@ -210,6 +212,7 @@ function mapRowsWithColumns(
       parserSource: 'excel',
       rawText: cells.join(' | '),
       sourceMessageId: params.sourceMessageId,
+      ...(sentAt ? { sourceMessageSentAt: sentAt } : {}),
       revisionHistory: [],
     };
     if (params.attachmentUrl) {

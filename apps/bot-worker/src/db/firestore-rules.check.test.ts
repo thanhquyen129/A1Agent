@@ -16,7 +16,10 @@ function resolveRepoFile(name: string): string {
 describe('firestore.rules & firestore.indexes.json security policy', () => {
   const rules = readFileSync(resolveRepoFile('firestore.rules'), 'utf8');
   const indexes = JSON.parse(readFileSync(resolveRepoFile('firestore.indexes.json'), 'utf8')) as {
-    indexes: Array<{ collectionGroup: string; fields: Array<{ fieldPath: string }> }>;
+    indexes: Array<{
+      collectionGroup: string;
+      fields: Array<{ fieldPath: string; order: string }>;
+    }>;
   };
 
   it('has default deny and never opens allow read, write: if true', () => {
@@ -84,8 +87,16 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
     }
   });
 
-  it('indexes JSON includes shipments groupId+flightDate+awbNumber', () => {
-    expect(indexes.indexes.length).toBeGreaterThanOrEqual(1);
+  it('indexes JSON includes shipments groupId(ASC)+flightDate(ASC) and groupId+flightDate+awbNumber', () => {
+    expect(indexes.indexes.length).toBeGreaterThanOrEqual(5);
+    expect(
+      indexes.indexes.some(
+        (idx) =>
+          idx.collectionGroup === 'shipments' &&
+          idx.fields.map((f) => `${f.fieldPath}:${f.order}`).join(',') ===
+            'groupId:ASCENDING,flightDate:ASCENDING',
+      ),
+    ).toBe(true);
     expect(
       indexes.indexes.some(
         (idx) =>
@@ -141,5 +152,6 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
     const shipments = rules.match(/match \/shipments\/\{[^}]+\}[\s\S]*?\n\s*\}/);
     expect(shipments).toBeTruthy();
     expect(shipments![0]).toMatch(/allow create:\s*if isStaff\(\) && isValidManualShipment\(\)/);
+    expect(rules).toContain("'sourceMessageSentAt'");
   });
 });

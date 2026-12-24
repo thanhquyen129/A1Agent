@@ -1,9 +1,10 @@
-import type {
-  AllowedCommandSender,
-  BotCommandSlot,
-  MonitoredGroup,
-  ZaloContactsCatalog,
-  ZaloGroupsCatalog,
+import {
+  formatBotCommandErrorVi,
+  type AllowedCommandSender,
+  type BotCommandSlot,
+  type MonitoredGroup,
+  type ZaloContactsCatalog,
+  type ZaloGroupsCatalog,
 } from '@a1agent/shared';
 import { useMemo, useState } from 'react';
 
@@ -145,7 +146,7 @@ export function SettingsSendersTab(props: SettingsSendersTabProps) {
         ) : props.syncCommandSlot?.lastResult === 'ERROR' ||
           props.syncCommandSlot?.lastResult === 'COOLDOWN' ? (
           <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-            {props.syncCommandSlot.lastError ?? 'Không tải được danh sách thành viên.'}
+            {formatBotCommandErrorVi(props.syncCommandSlot.lastError)}
           </p>
         ) : null}
 

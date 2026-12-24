@@ -105,3 +105,53 @@ export function formatAwbDisplayVi(awbNumber: string): AwbDisplayVi {
     isTemporary: true,
   };
 }
+
+const INFRA_ERROR_RE =
+  /FAILED_PRECONDITION|requires an index|console\.firebase\.google\.com|PERMISSION_DENIED|UNAUTHENTICATED|DEADLINE_EXCEEDED|UNAVAILABLE|invalid_grant|ZALO_SEND_CIRCUIT_OPEN|Zalo API not initialized/i;
+
+const TECHNICAL_ERROR_RE =
+  /https?:\/\/|^\d+\s+[A-Z_]{3,}|Error:|TypeError:|RangeError:|ECONNRESET|ETIMEDOUT|ENOTFOUND|stack|grpc/i;
+
+/**
+ * Detect whether a command execution error indicates an infrastructure/service problem
+ * warranting a Telegram alert to the tech team.
+ */
+export function isInfraBotCommandError(rawError: string): boolean {
+  return INFRA_ERROR_RE.test(rawError);
+}
+
+/**
+ * Convert raw backend/Firestore/Zalo errors in Settings tabs into concise Vietnamese for non-tech staff.
+ * Never exposes Firebase Console URLs, gRPC codes, or raw JSON stack strings.
+ */
+export function formatBotCommandErrorVi(rawError: string | null | undefined): string {
+  const trimmed = (rawError ?? '').trim();
+  if (!trimmed) {
+    return 'Chưa thực hiện được yêu cầu. Vui lòng thử lại.';
+  }
+  if (/FAILED_PRECONDITION|requires an index|console\.firebase\.google\.com/i.test(trimmed)) {
+    return 'Hệ thống cơ sở dữ liệu đang cập nhật chỉ mục — vui lòng thử lại sau ít phút hoặc báo kỹ thuật.';
+  }
+  if (/PERMISSION_DENIED|UNAUTHENTICATED/i.test(trimmed)) {
+    return 'Thiếu quyền truy cập dịch vụ dữ liệu — vui lòng báo kỹ thuật kiểm tra.';
+  }
+  if (/ZALO_SEND_CIRCUIT_OPEN|Zalo API not initialized|ZALO_SEND_FILE_EMPTY/i.test(trimmed)) {
+    return 'Kết nối Zalo tạm gián đoạn — vui lòng kiểm tra trạng thái bot và thử lại sau.';
+  }
+  if (/GDRIVE|invalid_grant|oauth|google drive/i.test(trimmed)) {
+    return 'Không kết nối được Google Drive — vui lòng báo kỹ thuật kiểm tra.';
+  }
+  if (
+    /ETIMEDOUT|ECONNRESET|ENOTFOUND|DEADLINE_EXCEEDED|UNAVAILABLE|timeout|network/i.test(trimmed)
+  ) {
+    return 'Kết nối mạng tạm thời bị gián đoạn — vui lòng thử lại sau vài giây.';
+  }
+  if (
+    looksLikeRawApiError(trimmed) ||
+    TECHNICAL_ERROR_RE.test(trimmed) ||
+    UPPER_SNAKE_CODE_RE.test(trimmed)
+  ) {
+    return 'Hệ thống gặp sự cố kỹ thuật tạm thời — đã ghi nhận nhật ký, vui lòng thử lại sau.';
+  }
+  return trimmed;
+}

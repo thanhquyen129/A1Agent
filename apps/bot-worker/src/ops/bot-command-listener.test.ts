@@ -5,6 +5,7 @@ import {
   COMMAND_COOLDOWNS_MS,
   createFirestoreCommandChannel,
 } from './bot-command-listener.js';
+import { resetAlertSinkForTests, setAlertSinkForTests } from './telegram-alert.js';
 
 describe('BotCommandListener (CR-03)', () => {
   it('executes all 5 commands, enforces server-side cooldown, skips handled slots, and reports errors', async () => {
@@ -142,5 +143,48 @@ describe('BotCommandListener (CR-03)', () => {
       lastResult: 'OK',
     });
     expect(writes).toHaveLength(1);
+  });
+
+  it('sanitizes raw Firestore FAILED_PRECONDITION error to clean Vietnamese and sends Telegram alert', async () => {
+    const alerts: string[] = [];
+    setAlertSinkForTests(async (m) => {
+      alerts.push(m);
+    });
+    const results: Array<{ cmd: BotCommandName; slot: BotCommandSlot }> = [];
+    const listener = new BotCommandListener({
+      now: () => new Date('2026-12-24T11:00:00Z'),
+      executors: {
+        syncGroups: vi.fn(async () => 'ok'),
+        syncContacts: vi.fn(async () => 'ok'),
+        sendTestReport: vi.fn(async () => {
+          throw new Error(
+            '9 FAILED_PRECONDITION: The query requires an index. You can create it here: https://console.firebase.google.com/v1/r/project/lssagent/firestore/indexes?create_composite=xyz',
+          );
+        }),
+        runBackupNow: vi.fn(async () => 'ok'),
+        sendTestTelegram: vi.fn(async () => 'ok'),
+      },
+      channel: {
+        onSnapshot: () => () => undefined,
+        writeSlotResult: async (cmd, slot) => {
+          results.push({ cmd, slot });
+        },
+      },
+    });
+
+    await listener.handleSnapshot({
+      sendTestReport: {
+        requestedAt: '2026-12-24T11:00:00Z',
+        requestedBy: 'admin@lss.vn',
+      },
+    });
+
+    const entry = results.find((r) => r.cmd === 'sendTestReport');
+    expect(entry?.slot.lastResult).toBe('ERROR');
+    expect(entry?.slot.lastError).toContain('chỉ mục');
+    expect(entry?.slot.lastError).not.toContain('console.firebase.google.com');
+    expect(entry?.slot.lastError).not.toContain('FAILED_PRECONDITION');
+    expect(alerts.some((a) => a.includes('sendTestReport'))).toBe(true);
+    resetAlertSinkForTests();
   });
 });

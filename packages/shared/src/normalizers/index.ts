@@ -7,6 +7,16 @@ export { suggestExcelShortName } from './excel-short-name.js';
 export {
   dedupeCheckReasons,
   formatAwbDisplayVi,
+  formatBotCommandErrorVi,
   formatCheckReasonVi,
   formatCheckReasonsVi,
+  isInfraBotCommandError,
 } from './check-reasons.js';
+export {
+  compareShipmentsByFlightDateThenSentDesc,
+  formatDateTimeFullVi,
+  formatExcelSentAtVi,
+  formatSentAtForTableVi,
+  resolveShipmentSentAtIso,
+  toIsoTimestamp,
+} from './message-time.js';

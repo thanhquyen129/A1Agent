@@ -1,5 +1,6 @@
 import {
   toFlightDateInVn,
+  toIsoTimestamp,
   type ParseResult,
   type ShipmentRecord,
   ShipmentRecordSchema,
@@ -17,6 +18,7 @@ export function needsCheckFallback(params: {
   const flightDate = params.messageTimestamp
     ? toFlightDateInVn(params.messageTimestamp)
     : '1970-01-01';
+  const sentAt = toIsoTimestamp(params.messageTimestamp);
   const record: ShipmentRecord = {
     groupId: params.groupId,
     flightDate,
@@ -34,6 +36,7 @@ export function needsCheckFallback(params: {
     parserSource: 'manual',
     rawText: params.rawText,
     sourceMessageId: params.sourceMessageId,
+    ...(sentAt ? { sourceMessageSentAt: sentAt } : {}),
     revisionHistory: [],
   };
   setOptional(record, 'attachmentUrl', params.attachmentUrl);

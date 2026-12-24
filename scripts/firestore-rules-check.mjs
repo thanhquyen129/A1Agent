@@ -145,6 +145,15 @@ try {
 if (!Array.isArray(indexes.indexes) || indexes.indexes.length < 1) {
   fail('firestore.indexes.json must declare at least one composite index');
 }
+const hasGroupFlight = indexes.indexes.some(
+  (idx) =>
+    idx.collectionGroup === 'shipments' &&
+    JSON.stringify(idx.fields?.map((f) => `${f.fieldPath}:${f.order}`)) ===
+      JSON.stringify(['groupId:ASCENDING', 'flightDate:ASCENDING']),
+);
+if (!hasGroupFlight) {
+  fail('missing shipments composite index groupId(ASC)+flightDate(ASC)');
+}
 const hasGroupFlightAwb = indexes.indexes.some(
   (idx) =>
     idx.collectionGroup === 'shipments' &&

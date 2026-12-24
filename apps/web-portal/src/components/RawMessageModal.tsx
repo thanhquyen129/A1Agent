@@ -1,4 +1,10 @@
-import { formatAwbDisplayVi, formatCheckReasonVi, type ShipmentRecord } from '@a1agent/shared';
+import {
+  formatAwbDisplayVi,
+  formatCheckReasonVi,
+  formatDateTimeFullVi,
+  resolveShipmentSentAtIso,
+  type ShipmentRecord,
+} from '@a1agent/shared';
 
 import { formatIsoDateVi } from '../lib/dates.js';
 
@@ -9,6 +15,8 @@ interface RawMessageModalProps {
 
 export function RawMessageModal({ shipment, onClose }: RawMessageModalProps) {
   const awbDisplay = formatAwbDisplayVi(shipment.awbNumber);
+  const sentAtFull = formatDateTimeFullVi(resolveShipmentSentAtIso(shipment));
+  const updatedAtFull = formatDateTimeFullVi(shipment.updatedAt);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -17,9 +25,11 @@ export function RawMessageModal({ shipment, onClose }: RawMessageModalProps) {
           Tin gốc — {awbDisplay.label}
           {awbDisplay.shortRef ? ` (${awbDisplay.shortRef})` : ''}
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Ngày bay {formatIsoDateVi(shipment.flightDate)}
-        </p>
+        <div className="mt-1 space-y-0.5 text-sm text-slate-600">
+          <p>Ngày bay: {formatIsoDateVi(shipment.flightDate)}</p>
+          <p>Thời gian gửi tin: {sentAtFull ?? 'Chưa ghi nhận'}</p>
+          {updatedAtFull ? <p>Cập nhật gần nhất: {updatedAtFull}</p> : null}
+        </div>
         <pre className="mt-4 whitespace-pre-wrap rounded-xl bg-slate-900 p-4 text-sm text-slate-50">
           {shipment.rawText}
         </pre>

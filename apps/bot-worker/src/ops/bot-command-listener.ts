@@ -1,10 +1,13 @@
 import {
   BotCommandNameEnum,
   BotCommandRequestSchema,
+  formatBotCommandErrorVi,
+  isInfraBotCommandError,
   type BotCommandName,
   type BotCommandSlot,
 } from '@a1agent/shared';
 import { createLogger } from './logger.js';
+import { emitTelegramAlert } from './telegram-alert.js';
 
 const log = createLogger('bot-command-listener');
 
@@ -148,15 +151,21 @@ export class BotCommandListener {
       log.info({ cmd, requestedBy: slot.requestedBy, message }, 'bot_command_executed_ok');
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
+      log.error({ cmd, err }, 'bot_command_execution_failed');
+      if (isInfraBotCommandError(errorMsg)) {
+        await emitTelegramAlert(
+          `A1Agent: Lỗi hạ tầng khi chạy lệnh "${cmd}" — ${errorMsg.slice(0, 260)}`,
+        );
+      }
+      const friendlyError = formatBotCommandErrorVi(errorMsg);
       await this.deps.channel.writeSlotResult(cmd, {
         requestedAt,
         requestedBy: slot.requestedBy ?? null,
         lastHandledAt: this.now().toISOString(),
         lastResult: 'ERROR',
         lastMessage: null,
-        lastError: errorMsg.slice(0, 500),
+        lastError: friendlyError.slice(0, 500),
       });
-      log.error({ cmd, err }, 'bot_command_execution_failed');
     } finally {
       this.running.delete(cmd);
     }

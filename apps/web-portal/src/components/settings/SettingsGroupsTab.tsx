@@ -1,4 +1,5 @@
 import {
+  formatBotCommandErrorVi,
   suggestExcelShortName,
   type BotCommandSlot,
   type BotRuntimeSettings,
@@ -452,7 +453,7 @@ function CommandSlotBanner({ slot }: { slot?: BotCommandSlot | undefined }) {
   }
   return (
     <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-      {slot.lastError ?? 'Chưa thực hiện được yêu cầu. Vui lòng thử lại.'}
+      {formatBotCommandErrorVi(slot.lastError)}
     </p>
   );
 }

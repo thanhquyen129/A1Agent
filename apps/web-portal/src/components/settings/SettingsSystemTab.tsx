@@ -1,4 +1,9 @@
-import type { AuditLog, BotCommandSlot, SystemStatus } from '@a1agent/shared';
+import {
+  formatBotCommandErrorVi,
+  type AuditLog,
+  type BotCommandSlot,
+  type SystemStatus,
+} from '@a1agent/shared';
 import { type ReactNode, useMemo } from 'react';
 
 import { QrCodeDisplay } from '../QrCodeDisplay.js';
@@ -262,7 +267,7 @@ function SlotMessage({ label, slot }: { label: string; slot?: BotCommandSlot | u
   }
   return (
     <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-      {label}: {slot.lastError ?? 'Không thực hiện được.'}
+      {label}: {formatBotCommandErrorVi(slot.lastError)}
     </p>
   );
 }

@@ -2,7 +2,9 @@ import { type ShipmentRecord } from '@a1agent/shared';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { RawMessageModal } from './RawMessageModal.js';
 import { ShipmentsTable } from './ShipmentsTable.js';
+import { SettingsGroupsTab } from './settings/SettingsGroupsTab.js';
 
 function makeRow(partial: Partial<ShipmentRecord>): ShipmentRecord {
   return {
@@ -83,5 +85,73 @@ describe('ShipmentsTable non-tech Vietnamese display', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/IMPLICIT_OVERWRITE_NEW_MESSAGE/)).toBeNull();
     expect(screen.queryByText(/UNKNOWN_INTERNAL_FLAG/)).toBeNull();
+  });
+
+  it('displays same-day & cross-day sent time under Ngày bay and full timestamps in RawMessageModal', () => {
+    const sameDay = makeRow({
+      id: 'r-same',
+      flightDate: '2026-12-24',
+      sourceMessageSentAt: '2026-12-24T10:42:05.000Z',
+      updatedAt: '2026-12-24T10:45:12.000Z',
+    });
+    const crossDay = makeRow({
+      id: 'r-cross',
+      awbNumber: '809-20125999',
+      flightDate: '2026-12-24',
+      createdAt: '2026-12-23T15:15:00.000Z',
+    });
+
+    render(
+      <ShipmentsTable
+        rows={[sameDay, crossDay]}
+        groupNameFor={() => 'Test AI'}
+        onEdit={vi.fn()}
+        onViewRaw={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Báo 17:42')).toBeTruthy();
+    expect(screen.getByText('Báo 23/12 22:15')).toBeTruthy();
+
+    cleanup();
+    render(<RawMessageModal shipment={sameDay} onClose={vi.fn()} />);
+    expect(screen.getByText('Thời gian gửi tin: 24/12/2026 17:42:05')).toBeTruthy();
+    expect(screen.getByText('Cập nhật gần nhất: 24/12/2026 17:45:12')).toBeTruthy();
+  });
+
+  it('hides raw Firestore FAILED_PRECONDITION URL in SettingsGroupsTab error banner', () => {
+    render(
+      <SettingsGroupsTab
+        botStatus={null}
+        catalog={null}
+        monitoredGroups={[]}
+        settings={{
+          defaultReportGroupId: 'g1',
+          defaultReportGroupName: 'TEST',
+          autoReportEnabled: true,
+          reportSchedules: ['18:00'],
+          updatedAt: null,
+          updatedBy: null,
+        }}
+        testReportCommandSlot={{
+          requestedAt: '2026-12-24T11:00:00Z',
+          requestedBy: 'admin@lss.vn',
+          lastHandledAt: '2026-12-24T11:00:01Z',
+          lastResult: 'ERROR',
+          lastError:
+            '9 FAILED_PRECONDITION: The query requires an index. https://console.firebase.google.com/v1/r/project/lssagent/firestore/indexes?create_composite=abc',
+        }}
+        syncCooldownSec={0}
+        testReportCooldownSec={0}
+        onSyncGroups={vi.fn(async () => undefined)}
+        onSendTestReport={vi.fn(async () => undefined)}
+        onSaveSettings={vi.fn(async () => undefined)}
+        onToggleGroup={vi.fn(async () => undefined)}
+        onSaveGroupShortName={vi.fn(async () => undefined)}
+        onOpenQrTab={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/đang cập nhật chỉ mục/i)).toBeTruthy();
+    expect(screen.queryByText(/console\.firebase\.google\.com/)).toBeNull();
+    expect(screen.queryByText(/FAILED_PRECONDITION/)).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import {
   DEFAULT_LSS_TEMPLATES,
   escapeRegexSpecialChars,
   previewTemplateParse,
+  toIsoTimestamp,
   type MessageTemplate,
   type ParseResult,
 } from '@a1agent/shared';
@@ -52,10 +53,12 @@ export function parseWithTemplates(ctx: TemplateParseContext): ParseResult | nul
     if (!hasRequiredFields(preview)) {
       continue;
     }
+    const sentAt = toIsoTimestamp(ctx.messageTimestamp);
     const shipments = preview.shipments.map((s) => ({
       ...s,
       groupId: ctx.groupId,
       sourceMessageId: ctx.sourceMessageId,
+      ...(sentAt ? { sourceMessageSentAt: sentAt } : {}),
       parserSource: 'template' as const,
       matchedTemplateId: template.id,
     }));

@@ -104,7 +104,8 @@ service cloud.firestore {
           'id', 'groupId', 'flightDate', 'billName', 'route', 'flightNumber', 'flightTime',
           'awbNumber', 'cargoType', 'pieces', 'weightKg', 'securityFeeVnd', 'notes',
           'status', 'checkReasons', 'parserSource', 'rawText', 'attachmentUrl',
-          'sourceMessageId', 'revisionHistory', 'matchedTemplateId', 'createdAt', 'updatedAt'
+          'sourceMessageId', 'sourceMessageSentAt', 'revisionHistory', 'matchedTemplateId',
+          'createdAt', 'updatedAt'
         ])
         && request.resource.data.keys().hasAll([
           'groupId', 'flightDate', 'billName', 'route', 'flightNumber', 'flightTime',

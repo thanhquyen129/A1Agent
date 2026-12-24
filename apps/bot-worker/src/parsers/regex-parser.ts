@@ -5,6 +5,7 @@ import {
   parsePiecesAndWeight,
   parseVndAmount,
   resolveFlightDate,
+  toIsoTimestamp,
   type ParseResult,
   type ShipmentRecord,
   toFlightDateInVn,
@@ -120,6 +121,7 @@ function parseSingleBlock(
     status = 'NEEDS_CHECK';
   }
 
+  const sentAt = toIsoTimestamp(ctx.messageTimestamp);
   return {
     groupId: ctx.groupId,
     flightDate,
@@ -137,6 +139,7 @@ function parseSingleBlock(
     parserSource: 'regex',
     rawText: block.trim(),
     sourceMessageId: ctx.sourceMessageId,
+    ...(sentAt ? { sourceMessageSentAt: sentAt } : {}),
     revisionHistory: [],
   };
 }

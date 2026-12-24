@@ -73,7 +73,12 @@ describe('excelDownload (lazy exceljs / jszip)', () => {
           groupId: 'g1',
           groupName: 'Netpost',
           shipments: [
-            row({ groupId: 'g1', awbNumber: '809-20125081', status: 'OK' }),
+            row({
+              groupId: 'g1',
+              awbNumber: '809-20125081',
+              status: 'OK',
+              sourceMessageSentAt: '2026-12-11T10:42:00.000Z',
+            }),
             row({
               groupId: 'g1',
               awbNumber: '809-20125082',
@@ -101,5 +106,12 @@ describe('excelDownload (lazy exceljs / jszip)', () => {
       'Tổng phí an ninh (VNĐ)',
       'Số dòng cảnh báo',
     ]);
+
+    const detail = wb.getWorksheet('Netpost')!;
+    expect(String(detail.getRow(4).getCell(14).value)).toBe('Thời gian báo tin');
+    expect(String(detail.getRow(5).getCell(14).value)).toBe('11/12/2026 17:42');
+    expect(String(detail.getRow(5).getCell(15).value)).toBe('OK');
+    const totalPiecesFormula = (detail.getRow(7).getCell(9).value as { formula?: string }).formula;
+    expect(totalPiecesFormula).toMatch(/SUMIF\(O5:O6/i);
   });
 });

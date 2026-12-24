@@ -1,4 +1,4 @@
-import type { ShipmentRecord } from '@a1agent/shared';
+import { compareShipmentsByFlightDateThenSentDesc, type ShipmentRecord } from '@a1agent/shared';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { CreateShipmentModal } from '../components/CreateShipmentModal.js';
@@ -62,14 +62,16 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
   }, [filter.dateRange.start, filter.dateRange.end]);
 
   const filtered = useMemo(() => {
-    return rows.filter((r) => {
-      if (filter.groupId && r.groupId !== filter.groupId) return false;
-      if (filter.needsCheckOnly && r.status !== 'NEEDS_CHECK' && r.status !== 'UPDATED') {
-        return false;
-      }
-      if (!shipmentMatchesSearch(r, filter.awbQuery)) return false;
-      return true;
-    });
+    return rows
+      .filter((r) => {
+        if (filter.groupId && r.groupId !== filter.groupId) return false;
+        if (filter.needsCheckOnly && r.status !== 'NEEDS_CHECK' && r.status !== 'UPDATED') {
+          return false;
+        }
+        if (!shipmentMatchesSearch(r, filter.awbQuery)) return false;
+        return true;
+      })
+      .sort(compareShipmentsByFlightDateThenSentDesc);
   }, [rows, filter]);
 
   const kpis = useMemo(() => computeKpiTotals(filtered), [filtered]);

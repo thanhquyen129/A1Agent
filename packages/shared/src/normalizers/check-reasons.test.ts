@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   dedupeCheckReasons,
   formatAwbDisplayVi,
+  formatBotCommandErrorVi,
   formatCheckReasonVi,
   formatCheckReasonsVi,
+  isInfraBotCommandError,
 } from './check-reasons.js';
 
 describe('check-reasons normalizer & Vietnamese display formatter', () => {
@@ -86,5 +88,27 @@ describe('check-reasons normalizer & Vietnamese display formatter', () => {
       shortRef: null,
       isTemporary: true,
     });
+  });
+
+  it('formats raw infrastructure/Firestore/Zalo errors for Settings tabs in clean Vietnamese', () => {
+    const rawIndexErr =
+      '9 FAILED_PRECONDITION: The query requires an index. You can create it here: https://console.firebase.google.com/v1/r/project/lssagent/firestore/indexes?create_composite=abc';
+    expect(isInfraBotCommandError(rawIndexErr)).toBe(true);
+    expect(formatBotCommandErrorVi(rawIndexErr)).toContain('chỉ mục');
+    expect(formatBotCommandErrorVi(rawIndexErr)).not.toContain('console.firebase.google.com');
+    expect(formatBotCommandErrorVi(rawIndexErr)).not.toContain('FAILED_PRECONDITION');
+
+    expect(formatBotCommandErrorVi('7 PERMISSION_DENIED: missing perms')).toContain('quyền');
+    expect(formatBotCommandErrorVi('ZALO_SEND_CIRCUIT_OPEN')).toContain('Zalo');
+    expect(formatBotCommandErrorVi('GDRIVE invalid_grant')).toContain('Google Drive');
+    expect(formatBotCommandErrorVi('ETIMEDOUT while fetching')).toContain('mạng');
+    expect(formatBotCommandErrorVi('13 INTERNAL: https://internal.local/err')).toContain(
+      'sự cố kỹ thuật',
+    );
+    expect(formatBotCommandErrorVi('')).toContain('Chưa thực hiện được');
+    expect(isInfraBotCommandError('Chưa chọn nhóm nhận báo cáo tự động.')).toBe(false);
+    expect(formatBotCommandErrorVi('Chưa chọn nhóm nhận báo cáo tự động.')).toBe(
+      'Chưa chọn nhóm nhận báo cáo tự động.',
+    );
   });
 });
