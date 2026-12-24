@@ -118,8 +118,9 @@ describe('FirestoreShipmentRepository (DI MemoryFirestoreAdapter)', () => {
   it('findByAwbSuffix filters within 7 days and markProcessed', async () => {
     const db = new MemoryFirestoreAdapter();
     const repo = new FirestoreShipmentRepository(db);
+    const todayIso = new Date().toISOString().slice(0, 10);
     await repo.createOrUpdateShipment({
-      shipment: baseShipment,
+      shipment: { ...baseShipment, flightDate: todayIso },
       groupName: 'LSS',
       senderId: 'u1',
       senderName: 'Ops',

@@ -13,6 +13,7 @@ coverage/
 .env
 .env.*
 !.env.example
+config.md
 *service-account*.json
 *firebase-adminsdk*.json
 *credentials*.json
@@ -25,6 +26,7 @@ coverage/
 data/
 sessions/
 zalo-session*
+qr.png
 *.enc
 logs/
 *.log
@@ -34,6 +36,9 @@ test.log
 test-coverage.log
 build.log
 SPRINT_*_REPORT*.md
+
+# Gate 4B local evidence (screenshots; do not commit)
+_gate4b_evidence/
 
 # OS & IDE
 .DS_Store

@@ -2,6 +2,7 @@
  * Compiled cron entry for Oracle: node apps/bot-worker/dist/ops/backup-firestore-cli.js
  */
 import { loadEnv } from '../config/env.js';
+import { loadDotEnvFiles } from '../config/load-dotenv.js';
 import { getFirestoreDb } from '../db/firebase-admin.js';
 import { createGoogleApisDriveApi } from '../storage/drive-apis.js';
 import { createLogger } from './logger.js';
@@ -10,6 +11,7 @@ import { runShipmentsBackup } from './backup-firestore.js';
 const log = createLogger('backup-cli');
 
 async function main(): Promise<void> {
+  loadDotEnvFiles();
   loadEnv();
   const db = getFirestoreDb();
   const driveApi = createGoogleApisDriveApi();

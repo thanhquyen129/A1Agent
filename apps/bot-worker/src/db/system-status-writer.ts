@@ -74,8 +74,12 @@ export function createSystemStatusWriter(opts?: {
   async function apply(
     patch: Partial<SystemStatusSnapshot> & Record<string, unknown>,
   ): Promise<void> {
-    snap = { ...snap, ...patch } as SystemStatusSnapshot;
-    await persist(patch);
+    const withVersion: Partial<SystemStatusSnapshot> & Record<string, unknown> = {
+      workerVersion: snap.workerVersion,
+      ...patch,
+    };
+    snap = { ...snap, ...withVersion } as SystemStatusSnapshot;
+    await persist(withVersion);
   }
 
   return {

@@ -531,7 +531,8 @@ export async function bootstrapBotWorker(opts: BootstrapOptions = {}): Promise<B
   return bootstrapMock(env, opts);
 }
 
-if (process.env['VITEST'] !== 'true' && process.argv[1]?.includes('index')) {
+const entryScriptPath = process.env['pm_exec_path'] ?? process.argv[1];
+if (process.env['VITEST'] !== 'true' && entryScriptPath?.includes('index')) {
   void bootstrapBotWorker().catch(async (err: unknown) => {
     const logger = createLogger('bot-worker');
     logger.error({ err }, 'bootstrap_failed');

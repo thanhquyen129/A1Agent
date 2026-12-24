@@ -87,12 +87,17 @@ describe('ZaloMessagingGateway orchestrator', () => {
 
   it('initializes via QR factory and sends message', async () => {
     const api = mockApi();
+    const alerts: string[] = [];
+    setAlertSinkForTests(async (msg) => {
+      alerts.push(msg);
+    });
     const writer = createSystemStatusWriter();
     const gw = new ZaloMessagingGateway({
       statusWriter: writer,
       zcaFactory: {
         loginQR: async (hooks) => {
-          await hooks?.onQRCode?.('data:image/png;base64,xx');
+          await hooks?.onQRCode?.('data:image/png;base64,qr1');
+          await hooks?.onQRCode?.('data:image/png;base64,qr2');
           return api;
         },
         loginWithSession: async () => api,
@@ -101,6 +106,7 @@ describe('ZaloMessagingGateway orchestrator', () => {
     });
     gw.onMessage(async () => undefined);
     await gw.initialize();
+    expect(alerts.filter((a) => a.includes('AWAITING_QR'))).toHaveLength(1);
     expect(gw.getStatus()).toBe('ONLINE');
     await gw.sendMessage('g1', 'ping');
     await gw.disconnect();

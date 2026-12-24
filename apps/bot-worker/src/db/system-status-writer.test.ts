@@ -1,3 +1,4 @@
+import { SystemStatusSchema } from '@a1agent/shared';
 import { describe, expect, it } from 'vitest';
 import { resetDailyBudgetCircuitBreakerForTests } from '../ai/circuit-breaker.js';
 import {
@@ -48,5 +49,12 @@ describe('SystemStatusWriter (CR-02)', () => {
     });
     await w.setOnline();
     expect(sets.some((s) => s.id === 'system_status/zalo_bot')).toBe(true);
+    const firstDoc = sets[0]?.data;
+    expect(SystemStatusSchema.safeParse(firstDoc).success).toBe(true);
+
+    // Partial syncGeminiQuota patch on a fresh doc must also pass Portal schema validation.
+    sets.length = 0;
+    await w.syncGeminiQuota();
+    expect(SystemStatusSchema.safeParse(sets[0]?.data).success).toBe(true);
   });
 });

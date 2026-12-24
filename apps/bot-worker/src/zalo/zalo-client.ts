@@ -90,11 +90,17 @@ export class ZaloMessagingGateway implements IMessagingGateway {
         await this.deps.statusWriter.setOnline();
       } else {
         this.status = 'AWAITING_QR';
+        let lastQrAlertAt = 0;
+        const QR_ALERT_COOLDOWN_MS = 15 * 60 * 1000;
         this.api = await factory.loginQR({
           onQRCode: async (qrBase64DataUrl) => {
             this.status = 'AWAITING_QR';
             await this.deps.statusWriter.setAwaitingQr(qrBase64DataUrl);
-            await emitTelegramAlert('A1Agent: Zalo yêu cầu quét QR đăng nhập lại (AWAITING_QR).');
+            const nowMs = Date.now();
+            if (nowMs - lastQrAlertAt >= QR_ALERT_COOLDOWN_MS) {
+              lastQrAlertAt = nowMs;
+              await emitTelegramAlert('A1Agent: Zalo yêu cầu quét QR đăng nhập lại (AWAITING_QR).');
+            }
           },
         });
         this.status = 'ONLINE';

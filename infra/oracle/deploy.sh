@@ -60,7 +60,7 @@ health_ok() {
 rollback() {
   log "ROLLBACK to ${PREV_REF} (prev tag: ${PREV_TAG:-none})"
   git checkout --force "${PREV_REF}"
-  pnpm install --frozen-lockfile
+  npm_config_production=false pnpm install --frozen-lockfile
   pnpm build
   pm2 reload "${ECOSYSTEM}" --update-env || pm2 start "${ECOSYSTEM}" --env production
   alert_telegram "P0 A1Agent deploy FAILED for ${TAG} — rolled back to ${PREV_REF}"
@@ -77,7 +77,7 @@ git fetch --tags --force
 git checkout "tags/${TAG}"
 
 log "Install + build"
-pnpm install --frozen-lockfile
+npm_config_production=false pnpm install --frozen-lockfile
 pnpm build
 
 mkdir -p "${ROOT}/logs" "${ROOT}/data"
