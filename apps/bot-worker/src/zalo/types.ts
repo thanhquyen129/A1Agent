@@ -76,6 +76,7 @@ export interface ZcaFactory {
 
 interface InboundAttachment {
   mediaUrl: string;
+  fallbackUrls?: string[] | undefined;
   mimeType: string;
   fileName?: string | undefined;
   sizeBytes?: number | undefined;

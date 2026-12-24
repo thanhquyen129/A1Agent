@@ -112,6 +112,60 @@ function prepareEnv(opts: BootstrapOptions): BotEnv {
   return loadEnv();
 }
 
+async function fetchAttachmentBufferWithRetry(
+  urls: string[],
+  fallbackMime: string,
+  maxBytes: number,
+  sourceMessageId: string,
+): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  const retryDelaysMs = [0, 800, 1600];
+  for (let attempt = 0; attempt < retryDelaysMs.length; attempt += 1) {
+    const delay = retryDelaysMs[attempt] ?? 0;
+    if (delay > 0) {
+      await new Promise((r) => setTimeout(r, delay));
+    }
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) {
+          log.warn(
+            { status: res.status, sourceMessageId, attempt: attempt + 1 },
+            'attachment_fetch_http_error',
+          );
+          continue;
+        }
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.byteLength === 0) {
+          log.warn(
+            { bytes: 0, sourceMessageId, attempt: attempt + 1 },
+            'attachment_fetch_empty_retry',
+          );
+          continue;
+        }
+        if (buf.byteLength > maxBytes) {
+          log.warn(
+            { bytes: buf.byteLength, maxBytes, sourceMessageId },
+            'attachment_fetch_size_skipped',
+          );
+          return null;
+        }
+        const contentType = res.headers.get('content-type')?.split(';')[0]?.trim();
+        const mimeType =
+          fallbackMime === 'application/octet-stream' && contentType ? contentType : fallbackMime;
+        log.info(
+          { sourceMessageId, bytes: buf.byteLength, mimeType, attempt: attempt + 1 },
+          'attachment_fetched_ok',
+        );
+        return { buffer: buf, mimeType };
+      } catch (err) {
+        log.warn({ err, sourceMessageId, attempt: attempt + 1 }, 'attachment_fetch_failed');
+      }
+    }
+  }
+  log.warn({ sourceMessageId, urlCount: urls.length }, 'attachment_fetch_exhausted');
+  return null;
+}
+
 async function hydrateInboundAttachments(
   msg: Parameters<MessageProcessor['process']>[0],
   groupsCache: MonitoredGroupsCache,
@@ -121,30 +175,30 @@ async function hydrateInboundAttachments(
   if (msg.attachments.length === 0) {
     return groupName ? { ...msg, groupName } : msg;
   }
+  log.info(
+    {
+      sourceMessageId: msg.sourceMessageId,
+      groupId: msg.groupId,
+      hasText: Boolean(msg.text.trim()),
+      attachmentCount: msg.attachments.length,
+      mimeTypes: msg.attachments.map((a) => a.mimeType),
+    },
+    'inbound_attachments_detected',
+  );
   const maxBytes = getEnv().MAX_ATTACHMENT_MB * 1024 * 1024;
   const hydrated = await Promise.all(
     msg.attachments.map(async (att) => {
       if (att.buffer && att.buffer.byteLength > 0) return att;
-      if (!att.mediaUrl) return att;
-      try {
-        const res = await fetch(att.mediaUrl, { signal: AbortSignal.timeout(20_000) });
-        if (!res.ok) {
-          log.warn({ status: res.status, mediaUrl: att.mediaUrl }, 'attachment_fetch_http_error');
-          return att;
-        }
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.byteLength === 0 || buf.byteLength > maxBytes) {
-          log.warn({ bytes: buf.byteLength, maxBytes }, 'attachment_fetch_size_skipped');
-          return att;
-        }
-        const contentType = res.headers.get('content-type')?.split(';')[0]?.trim();
-        const mimeType =
-          att.mimeType === 'application/octet-stream' && contentType ? contentType : att.mimeType;
-        return { ...att, mimeType, buffer: buf };
-      } catch (err) {
-        log.warn({ err, mediaUrl: att.mediaUrl }, 'attachment_fetch_failed');
-        return att;
-      }
+      const urls = [att.mediaUrl, ...(att.fallbackUrls ?? [])].filter(Boolean);
+      if (urls.length === 0) return att;
+      const fetched = await fetchAttachmentBufferWithRetry(
+        urls,
+        att.mimeType,
+        maxBytes,
+        msg.sourceMessageId,
+      );
+      if (!fetched) return att;
+      return { ...att, mimeType: fetched.mimeType, buffer: fetched.buffer };
     }),
   );
   return {
@@ -286,6 +340,10 @@ export async function bootstrapLive(
     repo,
     drive,
     getTemplates: () => templatesCache.list(),
+    onDeferredProcessed: async () => {
+      await statusWriter.heartbeat();
+      await statusWriter.syncGeminiQuota();
+    },
   });
 
   let healthClose: (() => Promise<void>) | undefined;
@@ -460,6 +518,7 @@ export async function bootstrapLive(
   }
 
   const stop = async () => {
+    processor.dispose();
     commandListener.stop();
     settingsCache.stop();
     cron?.stop();
@@ -476,6 +535,7 @@ export async function bootstrapLive(
   installGracefulShutdown({
     stopAccepting: async () => {
       log.info('stop_accepting_inbound');
+      processor.dispose();
       commandListener.stop();
       settingsCache.stop();
       cron?.stop();

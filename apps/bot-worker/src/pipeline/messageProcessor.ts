@@ -20,7 +20,20 @@ interface MessageProcessorDeps {
   getTemplates: () => MessageTemplate[];
   contextWindow?: SlidingContextWindow;
   memoryRepo?: MemoryShipmentRepository;
+  /**
+   * Wait window (ms) for a follow-up caption after an attachment-only message
+   * before automatically running Drive upload + Vision/Document parse.
+   * Defaults to 4000ms (4s).
+   */
+  captionWaitMs?: number;
+  /** Optional hook invoked after a deferred captionless attachment finishes processing. */
+  onDeferredProcessed?: (summary: {
+    sourceMessageId: string;
+    shipmentDocs: number;
+  }) => Promise<void> | void;
 }
+
+const DEFAULT_CAPTION_WAIT_MS = 4_000;
 
 function guessAttachmentKind(mime?: string): 'none' | 'excel' | 'word' | 'image' | 'pdf' {
   if (!mime) return 'none';
@@ -49,20 +62,88 @@ function isLargeAttachment(byteLength: number): boolean {
  */
 export class MessageProcessor {
   private readonly window: SlidingContextWindow;
+  private readonly captionWaitMs: number;
+  private readonly pendingCaptionless = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; messages: InboundMessageWithBuffers[] }
+  >();
+  private readonly pendingIds = new Set<string>();
 
   constructor(private readonly deps: MessageProcessorDeps) {
     this.window = deps.contextWindow ?? new SlidingContextWindow();
+    this.captionWaitMs = deps.captionWaitMs ?? DEFAULT_CAPTION_WAIT_MS;
   }
 
-  async process(msg: InboundMessageWithBuffers): Promise<{
+  /** Clear any scheduled caption-wait timers cleanly (shutdown / tests). */
+  dispose(): void {
+    for (const entry of this.pendingCaptionless.values()) {
+      clearTimeout(entry.timer);
+    }
+    this.pendingCaptionless.clear();
+    this.pendingIds.clear();
+  }
+
+  private scheduleCaptionlessFlush(senderKey: string, msg: InboundMessageWithBuffers): void {
+    const existing = this.pendingCaptionless.get(senderKey);
+    if (existing) {
+      clearTimeout(existing.timer);
+    }
+    const messages = [...(existing?.messages ?? []), msg];
+    const timer = setTimeout(() => {
+      void this.flushPendingCaptionless(senderKey);
+    }, this.captionWaitMs);
+    timer.unref?.();
+    this.pendingCaptionless.set(senderKey, { timer, messages });
+  }
+
+  private async flushPendingCaptionless(senderKey: string): Promise<void> {
+    const entry = this.pendingCaptionless.get(senderKey);
+    if (!entry) return;
+    this.pendingCaptionless.delete(senderKey);
+    for (const pendingMsg of entry.messages) {
+      this.pendingIds.delete(pendingMsg.sourceMessageId);
+      try {
+        log.info(
+          {
+            sourceMessageId: pendingMsg.sourceMessageId,
+            groupId: pendingMsg.groupId,
+            attachments: pendingMsg.attachments.length,
+          },
+          'attachment_caption_timeout_auto_processing',
+        );
+        const res = await this.process(pendingMsg, { flushCaptionless: true });
+        await this.deps.onDeferredProcessed?.({
+          sourceMessageId: pendingMsg.sourceMessageId,
+          shipmentDocs: res.shipmentDocs,
+        });
+      } catch (err) {
+        log.error(
+          { err, sourceMessageId: pendingMsg.sourceMessageId, groupId: pendingMsg.groupId },
+          'attachment_deferred_processing_failed',
+        );
+      }
+    }
+  }
+
+  async process(
+    msg: InboundMessageWithBuffers,
+    options?: { flushCaptionless?: boolean },
+  ): Promise<{
     skipped: boolean;
     result?: ParseResult;
     shipmentDocs: number;
   }> {
+    const isDeferredFlush = Boolean(options?.flushCaptionless);
     const metrics = getWorkerMetrics();
-    metrics.inc('messages_received_total');
+    if (!isDeferredFlush) {
+      metrics.inc('messages_received_total');
+    }
 
-    if (await this.deps.repo.hasProcessed(msg.sourceMessageId)) {
+    if (
+      !isDeferredFlush &&
+      (this.pendingIds.has(msg.sourceMessageId) ||
+        (await this.deps.repo.hasProcessed(msg.sourceMessageId)))
+    ) {
       metrics.inc('messages_ignored_total');
       log.info({ sourceMessageId: msg.sourceMessageId }, 'message_deduped');
       return { skipped: true, shipmentDocs: 0 };
@@ -85,15 +166,33 @@ export class MessageProcessor {
       })
       .filter((a) => a.buffer.byteLength > 0);
 
-    this.window.push({
-      sourceMessageId: msg.sourceMessageId,
-      groupId: msg.groupId,
-      senderId: msg.senderId,
-      text: msg.text,
-      timestampMs: msg.timestamp.getTime(),
-      attachmentUrls: msg.attachments.map((a) => a.mediaUrl),
-      attachmentBuffers,
-    });
+    const senderKey = `${msg.groupId}::${msg.senderId}`;
+
+    if (!isDeferredFlush) {
+      this.window.push({
+        sourceMessageId: msg.sourceMessageId,
+        groupId: msg.groupId,
+        senderId: msg.senderId,
+        text: msg.text,
+        timestampMs: msg.timestamp.getTime(),
+        attachmentUrls: msg.attachments.map((a) => a.mediaUrl),
+        attachmentBuffers,
+      });
+    }
+
+    // If a follow-up text message arrives within captionWaitMs, cancel deferred attachment flush
+    // so the buffered photo(s) merge cleanly with this caption.
+    if (msg.text.trim()) {
+      const pending = this.pendingCaptionless.get(senderKey);
+      if (pending) {
+        clearTimeout(pending.timer);
+        this.pendingCaptionless.delete(senderKey);
+        for (const p of pending.messages) {
+          this.pendingIds.delete(p.sourceMessageId);
+          await this.deps.repo.markProcessed(p.sourceMessageId);
+        }
+      }
+    }
 
     const ctx = this.window.buildAdjacentContext(msg.groupId, msg.senderId);
     const combinedText = [msg.text, ...ctx.textParts.filter((t) => t !== msg.text)]
@@ -101,11 +200,17 @@ export class MessageProcessor {
       .join('\n')
       .trim();
 
-    // Attachment-only (no caption yet): keep in sliding window and wait for follow-up text.
-    if (!msg.text.trim() && attachmentBuffers.length > 0) {
-      await this.deps.repo.markProcessed(msg.sourceMessageId);
+    // Attachment-only (no caption yet): buffer briefly (default 4s) for a follow-up caption,
+    // then automatically process via Drive + Gemini Vision so captionless photos never hang.
+    if (!isDeferredFlush && !msg.text.trim() && attachmentBuffers.length > 0) {
+      this.pendingIds.add(msg.sourceMessageId);
+      this.scheduleCaptionlessFlush(senderKey, msg);
       log.info(
-        { sourceMessageId: msg.sourceMessageId, attachments: attachmentBuffers.length },
+        {
+          sourceMessageId: msg.sourceMessageId,
+          attachments: attachmentBuffers.length,
+          autoProcessDelayMs: this.captionWaitMs,
+        },
         'attachment_buffered_awaiting_caption',
       );
       return { skipped: false, shipmentDocs: 0 };
@@ -197,7 +302,10 @@ export class MessageProcessor {
       }
 
       // Re-read sliding window so caption messages pick up prior image buffers.
-      const linked = this.window.buildAdjacentContext(msg.groupId, msg.senderId);
+      // For deferred captionless flushes, upload only this message's own attachment buffers.
+      const linked = isDeferredFlush
+        ? { attachments: [] as typeof attachmentBuffers }
+        : this.window.buildAdjacentContext(msg.groupId, msg.senderId);
       const uploadSources = [...attachmentBuffers, ...linked.attachments].filter(
         (a, idx, arr) =>
           !isLargeAttachment(a.buffer.byteLength) &&

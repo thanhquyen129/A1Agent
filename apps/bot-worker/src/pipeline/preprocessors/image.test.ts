@@ -117,5 +117,18 @@ describe('image preprocessor — Sample 23', () => {
       }),
     });
     expect(result.rawText).toBe('[image attachment]');
+
+    const blurry = await parseImageAttachment({
+      buffer: small,
+      groupId: 'g1',
+      sourceMessageId: 'img-blurry',
+      adjacentContext: '   ',
+      gemini: createMockGeminiQueue({
+        parseVision: async () => ({ shipments: [] }),
+      }),
+    });
+    expect(blurry.intent).toBe('NEEDS_CHECK');
+    expect(blurry.shipments[0]?.checkReasons).toEqual(['OCR_BLURRY']);
+    expect(blurry.shipments[0]?.rawText).toBe('[image attachment]');
   });
 });

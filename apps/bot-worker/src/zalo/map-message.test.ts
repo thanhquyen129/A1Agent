@@ -122,5 +122,43 @@ describe('mapZcaMessage', () => {
       },
     });
     expect(customType?.attachments[0]?.mimeType).toBe('custom-type');
+
+    const captionlessPhoto = mapZcaMessage({
+      threadId: 'g-test-ai',
+      data: {
+        msgId: '8634704460571',
+        msgType: 'chat.photo',
+        content: {
+          href: 'https://f-zpg-r.zdn.vn/main.jpg',
+          thumb: 'https://f-zpg-r.zdn.vn/thumb.jpg',
+          title: '',
+          description: '',
+          params: JSON.stringify({ hd: 'https://f-zpg-r.zdn.vn/hd.jpg' }),
+          type: '',
+        },
+        uidFrom: 'u1',
+        dName: 'Ops',
+        ts: '1798110490000',
+      },
+    });
+    expect(captionlessPhoto?.text).toBe('');
+    expect(captionlessPhoto?.attachments[0]?.mimeType).toBe('image/jpeg');
+    expect(captionlessPhoto?.attachments[0]?.mediaUrl).toBe('https://f-zpg-r.zdn.vn/main.jpg');
+    expect(captionlessPhoto?.attachments[0]?.fallbackUrls).toEqual([
+      'https://f-zpg-r.zdn.vn/hd.jpg',
+      'https://f-zpg-r.zdn.vn/thumb.jpg',
+    ]);
+
+    const badParams = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        msgId: 'm-bad-params',
+        msgType: 'chat.photo',
+        content: { href: 'https://cdn/pic.jpg', params: '{bad-json' },
+        uidFrom: 'u1',
+        ts: 1,
+      },
+    });
+    expect(badParams?.attachments[0]?.mediaUrl).toBe('https://cdn/pic.jpg');
   });
 });

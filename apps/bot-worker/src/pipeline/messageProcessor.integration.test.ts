@@ -1,4 +1,5 @@
 import { DEFAULT_LSS_TEMPLATES } from '@a1agent/shared';
+import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createGeminiClient } from '../ai/gemini-client.js';
 import { createGeminiQueue } from '../ai/gemini-queue.js';
@@ -13,6 +14,7 @@ import {
   type DriveVault,
   type DriveUploadResult,
 } from '../storage/driveVault.js';
+import { mapZcaMessage } from '../zalo/map-message.js';
 import { type InboundMessage } from '../zalo/types.js';
 import { SlidingContextWindow } from './context-window.js';
 import { attachBuffers, MessageProcessor } from './messageProcessor.js';
@@ -479,5 +481,126 @@ describe('MessageProcessor integration (Task 2.6 + P1.2)', () => {
     expect(uploaded.length).toBeGreaterThanOrEqual(1);
     expect(deleted).toContain('files/large1');
     expect(parseOverlapped || deleted.length > 0).toBe(true);
+  });
+
+  it('auto-processes captionless zca-js chat.photo via Drive + Gemini Vision after captionWaitMs', async () => {
+    const pngBuf = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: { r: 220, g: 220, b: 220 } },
+    })
+      .png()
+      .toBuffer();
+
+    const deferredDone: Array<{ sourceMessageId: string; shipmentDocs: number }> = [];
+    const visionGemini = createGeminiQueue(
+      createMockGeminiClient({
+        parseVision: async () => ({
+          shipments: [
+            {
+              billName: 'Netpost',
+              route: 'HAN-SGN',
+              flightNumber: 'VN215',
+              flightTime: '14:30',
+              flightDate: '2026-12-24',
+              awbNumber: '809-20129988',
+              cargoType: 'HTT',
+              pieces: 6,
+              weightKg: 88,
+              securityFeeVnd: 150_000,
+            },
+          ],
+        }),
+      }),
+    );
+
+    const p = new MessageProcessor({
+      gemini: visionGemini,
+      repo,
+      drive,
+      getTemplates: () => DEFAULT_LSS_TEMPLATES,
+      memoryRepo: repo,
+      captionWaitMs: 40,
+      onDeferredProcessed: (summary) => {
+        deferredDone.push(summary);
+      },
+    });
+
+    const mapped = mapZcaMessage({
+      threadId: GROUP,
+      groupName: 'Test AI',
+      isSelf: false,
+      data: {
+        msgId: 'zca_photo_no_caption',
+        msgType: 'chat.photo',
+        content: {
+          href: 'https://f-zpg-r.zdn.vn/bill.jpg',
+          thumb: 'https://f-zpg-r.zdn.vn/bill_thumb.jpg',
+          title: '',
+          description: '',
+          type: '',
+        },
+        uidFrom: SENDER,
+        dName: 'Ops',
+        ts: Date.parse('2026-12-24T11:08:10.000Z'),
+      },
+    });
+    expect(mapped).not.toBeNull();
+    mapped!.attachments[0]!.buffer = pngBuf;
+
+    // First delivery buffers for captionWaitMs; immediate duplicate delivery is deduped
+    const first = await p.process(mapped!);
+    expect(first.skipped).toBe(false);
+    expect(first.shipmentDocs).toBe(0);
+    const dupDuringWait = await p.process(mapped!);
+    expect(dupDuringWait.skipped).toBe(true);
+
+    // Wait past captionWaitMs (40ms) for automatic Drive upload + Gemini Vision OCR
+    await new Promise((r) => setTimeout(r, 150));
+
+    expect(deferredDone).toHaveLength(1);
+    expect(deferredDone[0]).toEqual({ sourceMessageId: 'zca_photo_no_caption', shipmentDocs: 1 });
+    expect(drive.files.length).toBe(1);
+    const saved = [...repo.shipments.values()].find((d) => d.awbNumber === '809-20129988');
+    expect(saved).toBeDefined();
+    expect(saved?.pieces).toBe(6);
+    expect(saved?.weightKg).toBe(88);
+    expect(saved?.parserSource).toBe('gemini_vision');
+    expect(saved?.attachmentUrl).toMatch(/drive\.google\.com/);
+    expect(saved?.sourceMessageSentAt).toBe('2026-12-24T11:08:10.000Z');
+    p.dispose();
+  });
+
+  it('merges back-to-back captionless photos cleanly and dispose() cancels pending timers', async () => {
+    const p = new MessageProcessor({
+      gemini: createGeminiQueue(createMockGeminiClient()),
+      repo,
+      drive,
+      getTemplates: () => DEFAULT_LSS_TEMPLATES,
+      memoryRepo: repo,
+      captionWaitMs: 5_000,
+    });
+    const img1 = Buffer.from('photo-1-bytes');
+    const img2 = Buffer.from('photo-2-bytes');
+    await p.process(
+      attachBuffers(
+        baseMsg({
+          sourceMessageId: 'm-capless-1',
+          text: '',
+          attachments: [{ mediaUrl: 'https://cdn/1.jpg', mimeType: 'image/jpeg', buffer: img1 }],
+        }),
+        [img1],
+      ),
+    );
+    await p.process(
+      attachBuffers(
+        baseMsg({
+          sourceMessageId: 'm-capless-2',
+          text: '',
+          attachments: [{ mediaUrl: 'https://cdn/2.jpg', mimeType: 'image/jpeg', buffer: img2 }],
+        }),
+        [img2],
+      ),
+    );
+    p.dispose();
+    expect(repo.shipments.size).toBe(0);
   });
 });

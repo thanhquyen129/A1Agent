@@ -22,6 +22,31 @@ function inferMimeType(rawType: unknown, msgType: string, href: string, title?: 
     : 'application/octet-stream';
 }
 
+function collectHttpUrls(content: Record<string, unknown>): string[] {
+  const urls: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string' && /^https?:\/\//i.test(v.trim())) {
+      const clean = v.trim();
+      if (!urls.includes(clean)) urls.push(clean);
+    }
+  };
+  push(content['href']);
+  push(content['url']);
+  if (typeof content['params'] === 'string' && content['params'].trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(content['params']) as Record<string, unknown>;
+      push(parsed['hd']);
+      push(parsed['normal']);
+      push(parsed['url']);
+      push(parsed['href']);
+    } catch {
+      // Ignore malformed params JSON
+    }
+  }
+  push(content['thumb']);
+  return urls;
+}
+
 export function mapZcaMessage(raw: unknown): InboundMessage | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -45,14 +70,16 @@ export function mapZcaMessage(raw: unknown): InboundMessage | null {
   const attachments: InboundMessage['attachments'] = [];
   if (content && typeof content === 'object') {
     const c = content as Record<string, unknown>;
-    const href = c['href'] ?? c['url'];
+    const candidateUrls = collectHttpUrls(c);
+    const primaryUrl = candidateUrls[0];
     const title = typeof c['title'] === 'string' ? c['title'].trim() : undefined;
     const description = typeof c['description'] === 'string' ? c['description'].trim() : '';
-    if (typeof href === 'string' && href.length > 0) {
+    if (primaryUrl) {
       const att: InboundMessage['attachments'][number] = {
-        mediaUrl: href,
-        mimeType: inferMimeType(c['type'], msgType, href, title),
+        mediaUrl: primaryUrl,
+        mimeType: inferMimeType(c['type'], msgType, primaryUrl, title),
       };
+      if (candidateUrls.length > 1) att.fallbackUrls = candidateUrls.slice(1);
       if (title) att.fileName = title;
       attachments.push(att);
     }

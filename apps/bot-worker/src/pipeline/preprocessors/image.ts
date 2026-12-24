@@ -5,6 +5,7 @@ import { GEMINI_SHIPMENT_JSON_SCHEMA_HINT } from '../../ai/gemini-types.js';
 import { getEnv } from '../../config/env.js';
 import { createLogger } from '../../ops/logger.js';
 import { buildDraftMapperParams, draftsToShipments } from '../gemini-draft-mapper.js';
+import { buildNeedsCheckParams, needsCheckFallback } from '../needs-check.js';
 
 const log = createLogger('image-preprocessor');
 
@@ -81,7 +82,7 @@ export async function parseImageAttachment(params: ImageParseParams): Promise<Pa
     data: optimized.buffer,
   });
 
-  const rawText = params.adjacentContext ?? '[image attachment]';
+  const rawText = params.adjacentContext?.trim() || '[image attachment]';
   const shipments = draftsToShipments(
     buildDraftMapperParams({
       drafts: geminiResponse.shipments,
@@ -93,6 +94,19 @@ export async function parseImageAttachment(params: ImageParseParams): Promise<Pa
       attachmentUrl: params.attachmentUrl,
     }),
   );
+
+  if (shipments.length === 0) {
+    return needsCheckFallback(
+      buildNeedsCheckParams({
+        groupId: params.groupId,
+        sourceMessageId: params.sourceMessageId,
+        rawText,
+        reason: 'OCR_BLURRY',
+        messageTimestamp: params.messageTimestamp,
+        attachmentUrl: params.attachmentUrl,
+      }),
+    );
+  }
 
   return {
     intent: 'CREATE_SHIPMENT',
