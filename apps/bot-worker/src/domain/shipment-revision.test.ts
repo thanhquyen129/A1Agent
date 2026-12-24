@@ -56,11 +56,23 @@ describe('shipment revision domain', () => {
     expect(cancelled.awbNumber).toBe('809-20125081');
   });
 
-  it('upserts same AWB', () => {
+  it('upserts same AWB and deduplicates repeated checkReasons', () => {
     const incoming = { ...base(), securityFeeVnd: 300000, sourceMessageId: 'msg_140' };
-    const { record, created } = upsertByAwb({ existing: base(), incoming });
+    const { record, created } = upsertByAwb({
+      existing: base(),
+      incoming,
+      reasonVi: 'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+    });
     expect(created).toBe(false);
     expect(record.securityFeeVnd).toBe(300000);
     expect(record.status).toBe('UPDATED');
+    expect(record.checkReasons).toEqual(['IMPLICIT_OVERWRITE_NEW_MESSAGE']);
+
+    const again = upsertByAwb({
+      existing: record,
+      incoming: { ...incoming, sourceMessageId: 'msg_141', pieces: 11 },
+      reasonVi: 'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+    });
+    expect(again.record.checkReasons).toEqual(['IMPLICIT_OVERWRITE_NEW_MESSAGE']);
   });
 });

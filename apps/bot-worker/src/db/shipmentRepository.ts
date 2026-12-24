@@ -1,4 +1,4 @@
-import { ShipmentRecordSchema, type ShipmentRecord } from '@a1agent/shared';
+import { dedupeCheckReasons, ShipmentRecordSchema, type ShipmentRecord } from '@a1agent/shared';
 import { upsertByAwb } from '../domain/shipment-revision.js';
 import { createLogger } from '../ops/logger.js';
 import { buildShipmentDocId } from './doc-id.js';
@@ -146,15 +146,15 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
 
       const incoming: ShipmentRecord = {
         ...input.shipment,
-        checkReasons: input.implicitOverwrite
-          ? [...new Set([...input.shipment.checkReasons, 'IMPLICIT_OVERWRITE_NEW_MESSAGE'])]
-          : input.shipment.checkReasons,
+        checkReasons: dedupeCheckReasons(input.shipment.checkReasons),
       };
 
       const { record, created } = upsertByAwb({
         existing,
         incoming,
-        reasonVi: 'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+        reasonVi: input.implicitOverwrite
+          ? 'IMPLICIT_OVERWRITE_NEW_MESSAGE'
+          : 'Gửi lại cùng AWB — cập nhật bản ghi cũ',
       });
 
       const now = new Date();
@@ -210,8 +210,8 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
       const existing = toShipmentDoc((snap.data() ?? {}) as Record<string, unknown>, params.docId);
       const now = new Date();
       const checkReasons = params.checkReason
-        ? [...new Set([...params.next.checkReasons, params.checkReason])]
-        : params.next.checkReasons;
+        ? dedupeCheckReasons([...params.next.checkReasons, params.checkReason])
+        : dedupeCheckReasons(params.next.checkReasons);
       const doc: ShipmentDoc = {
         ...existing,
         ...params.next,
@@ -244,7 +244,7 @@ export class FirestoreShipmentRepository implements IShipmentRepository {
     const shipment: ShipmentRecord = {
       ...input.shipment,
       status: 'NEEDS_CHECK',
-      checkReasons: [...new Set([...input.shipment.checkReasons, ...input.reasons])],
+      checkReasons: dedupeCheckReasons([...input.shipment.checkReasons, ...input.reasons]),
     };
     const docId = buildShipmentDocId({
       groupId: shipment.groupId,

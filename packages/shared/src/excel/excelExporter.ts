@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { formatAwbDisplayVi, formatCheckReasonsVi } from '../normalizers/check-reasons.js';
 import type { ShipmentRecord } from '../schemas/shipment.js';
 import { buildGroupExcelFilename, isoToDdMmYyyy, slugifyGroupName } from './filename.js';
 import { CANCELLED_STATUS_LABEL, statusToViLabel } from './status-label.js';
@@ -167,7 +168,7 @@ function writeShipmentRows(sheet: ExcelJS.Worksheet, shipments: ExcelShipmentRow
     row.getCell(5).alignment = { horizontal: 'center' };
     row.getCell(6).value = s.flightTime;
     row.getCell(6).alignment = { horizontal: 'center' };
-    row.getCell(7).value = s.awbNumber;
+    row.getCell(7).value = formatAwbDisplayVi(s.awbNumber).label;
     row.getCell(7).alignment = { horizontal: 'center' };
     row.getCell(8).value = s.cargoType;
     row.getCell(8).alignment = { horizontal: 'left' };
@@ -180,7 +181,8 @@ function writeShipmentRows(sheet: ExcelJS.Worksheet, shipments: ExcelShipmentRow
     row.getCell(11).value = s.securityFeeVnd;
     row.getCell(11).numFmt = '#,##0';
     row.getCell(11).alignment = { horizontal: 'right' };
-    row.getCell(12).value = s.notes ?? s.checkReasons.join('; ');
+    const formattedReasons = formatCheckReasonsVi(s.checkReasons).join('; ');
+    row.getCell(12).value = s.notes ? s.notes : formattedReasons;
     row.getCell(12).alignment = { horizontal: 'left', wrapText: true };
     const url = s.attachmentUrl;
     if (url) {

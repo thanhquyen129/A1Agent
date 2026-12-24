@@ -1,5 +1,6 @@
-import { type ParseResult } from '@a1agent/shared';
+import { dedupeCheckReasons, type ParseResult } from '@a1agent/shared';
 import { type GeminiQueue } from '../../ai/gemini-queue.js';
+import { GEMINI_SHIPMENT_JSON_SCHEMA_HINT } from '../../ai/gemini-types.js';
 import { getEnv } from '../../config/env.js';
 import { createLogger } from '../../ops/logger.js';
 import { buildDraftMapperParams, draftsToShipments } from '../gemini-draft-mapper.js';
@@ -57,7 +58,8 @@ export async function parsePdfAttachment(params: PdfParseParams): Promise<ParseR
   );
 
   const prompt = [
-    'Extract Vietnamese air-cargo shipment fields from this PDF as JSON {shipments:[...]}',
+    'Extract Vietnamese air-cargo shipment fields from this PDF as JSON.',
+    GEMINI_SHIPMENT_JSON_SCHEMA_HINT,
     params.adjacentContext ? `Adjacent chat context: ${params.adjacentContext}` : '',
   ]
     .filter(Boolean)
@@ -82,7 +84,7 @@ export async function parsePdfAttachment(params: PdfParseParams): Promise<ParseR
     }),
   ).map((s) => ({
     ...s,
-    checkReasons: [...s.checkReasons, ...checkExtra],
+    checkReasons: dedupeCheckReasons([...s.checkReasons, ...checkExtra]),
     status: checkExtra.length > 0 ? ('NEEDS_CHECK' as const) : s.status,
   }));
 

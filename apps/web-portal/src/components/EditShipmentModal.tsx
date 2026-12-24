@@ -1,4 +1,9 @@
-import { ShipmentStatusEnum, type ShipmentRecord, type ShipmentStatus } from '@a1agent/shared';
+import {
+  formatAwbDisplayVi,
+  ShipmentStatusEnum,
+  type ShipmentRecord,
+  type ShipmentStatus,
+} from '@a1agent/shared';
 import { useState } from 'react';
 
 import { statusLabelVi } from '../lib/status.js';
@@ -57,10 +62,15 @@ export function EditShipmentModal({ shipment, onClose, onSave }: EditShipmentMod
     }
   };
 
+  const awbDisplay = formatAwbDisplayVi(shipment.awbNumber);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-        <h2 className="text-lg font-bold text-slate-900">Sửa vận đơn {shipment.awbNumber}</h2>
+        <h2 className="text-lg font-bold text-slate-900">
+          Sửa vận đơn — {awbDisplay.label}
+          {awbDisplay.shortRef ? ` (${awbDisplay.shortRef})` : ''}
+        </h2>
         <p className="mt-1 text-sm text-slate-600">Hiện tại: {statusLabelVi(shipment.status)}</p>
 
         <CardFields

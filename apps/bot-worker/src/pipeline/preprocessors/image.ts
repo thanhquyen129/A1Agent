@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { type ParseResult } from '@a1agent/shared';
 import { type GeminiQueue } from '../../ai/gemini-queue.js';
+import { GEMINI_SHIPMENT_JSON_SCHEMA_HINT } from '../../ai/gemini-types.js';
 import { getEnv } from '../../config/env.js';
 import { createLogger } from '../../ops/logger.js';
 import { buildDraftMapperParams, draftsToShipments } from '../gemini-draft-mapper.js';
@@ -67,7 +68,8 @@ export async function parseImageAttachment(params: ImageParseParams): Promise<Pa
   );
 
   const prompt = [
-    'Extract Vietnamese air-cargo shipment fields as JSON {shipments:[...]}',
+    'Extract Vietnamese air-cargo shipment fields from this image as JSON.',
+    GEMINI_SHIPMENT_JSON_SCHEMA_HINT,
     params.adjacentContext ? `Adjacent chat context: ${params.adjacentContext}` : '',
   ]
     .filter(Boolean)

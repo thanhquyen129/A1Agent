@@ -1,4 +1,4 @@
-import { type ShipmentRecord } from '@a1agent/shared';
+import { dedupeCheckReasons, type ShipmentRecord } from '@a1agent/shared';
 import { type IntentDetection } from '../parsers/intent-detector.js';
 
 function snapshotOf(record: ShipmentRecord): Record<string, unknown> {
@@ -52,7 +52,7 @@ export function applyShipmentUpdate(input: ApplyUpdateInput): ShipmentRecord {
       },
     ],
     status: 'UPDATED',
-    checkReasons: [...input.existing.checkReasons, input.reasonVi],
+    checkReasons: dedupeCheckReasons([...input.existing.checkReasons, input.reasonVi]),
     updatedAt: at,
     sourceMessageId: input.sourceMessageId,
   };
@@ -85,7 +85,7 @@ export function applyShipmentCancel(params: {
   return {
     ...params.existing,
     status: 'CANCELLED',
-    checkReasons: [...params.existing.checkReasons, params.reasonVi],
+    checkReasons: dedupeCheckReasons([...params.existing.checkReasons, params.reasonVi]),
     revisionHistory: [
       ...params.existing.revisionHistory,
       {

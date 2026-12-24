@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ShipmentRecord } from '@a1agent/shared';
 import { createGeminiQueue } from '../ai/gemini-queue.js';
+import { GeminiTimeoutError } from '../ai/gemini-types.js';
 import { loadEnv, resetEnvCacheForTests } from '../config/env.js';
 import { setAlertSinkForTests } from '../ops/telegram-alert.js';
 import { SAMPLE_01, SAMPLE_11, SAMPLE_15, SAMPLE_16 } from '../test-utils/fixtures.js';
@@ -267,8 +268,79 @@ Số kiện bay: 09 kiện= 106kg
       },
     );
     expect(boom.intent).toBe('NEEDS_CHECK');
-    expect(boom.shipments[0]?.checkReasons.some((r) => /unexpected_pipeline_boom/.test(r))).toBe(
-      true,
+    expect(boom.shipments[0]?.checkReasons).toEqual(['PARSE_PIPELINE_FAILURE']);
+  });
+
+  it('sanitizes raw Gemini API errors (404/401/timeout/parse) without leaking JSON and alerts Telegram on 404/401', async () => {
+    const raw404 =
+      '{"error":{"code":404,"message":"This model models/gemini-2.5-flash is no longer available to new users.","status":"NOT_FOUND"}}';
+    const r404 = await runParsePipeline(
+      { groupId: 'g1', sourceMessageId: 'err404', rawText: SAMPLE_11 },
+      {
+        gemini: {
+          ...createMockGeminiQueue(),
+          parseFreeText: async () => {
+            throw Object.assign(new Error(raw404), { status: 404 });
+          },
+        },
+      },
     );
+    expect(r404.shipments[0]?.checkReasons).toEqual(['AI_MODEL_NOT_FOUND']);
+    expect(alerts.some((a) => a.includes('AI_MODEL_NOT_FOUND'))).toBe(true);
+
+    const r401 = await runParsePipeline(
+      { groupId: 'g1', sourceMessageId: 'err401', rawText: SAMPLE_11 },
+      {
+        gemini: {
+          ...createMockGeminiQueue(),
+          parseFreeText: async () => {
+            throw Object.assign(new Error('API_KEY_INVALID'), { statusCode: 401 });
+          },
+        },
+      },
+    );
+    expect(r401.shipments[0]?.checkReasons).toEqual(['AI_AUTH_ERROR']);
+    expect(alerts.some((a) => a.includes('AI_AUTH_ERROR'))).toBe(true);
+
+    const rTimeout = await runParsePipeline(
+      { groupId: 'g1', sourceMessageId: 'errTimeout', rawText: SAMPLE_11 },
+      {
+        gemini: {
+          ...createMockGeminiQueue(),
+          parseFreeText: async () => {
+            throw new GeminiTimeoutError('timed out');
+          },
+        },
+      },
+    );
+    expect(rTimeout.shipments[0]?.checkReasons).toEqual(['AI_TIMEOUT']);
+
+    const rParse = await runParsePipeline(
+      { groupId: 'g1', sourceMessageId: 'errParse', rawText: SAMPLE_11 },
+      {
+        gemini: {
+          ...createMockGeminiQueue(),
+          parseFreeText: async () => {
+            throw new SyntaxError('Unexpected token < in JSON');
+          },
+        },
+      },
+    );
+    expect(rParse.shipments[0]?.checkReasons).toEqual(['AI_PARSE_ERROR']);
+
+    const rApiJson = await runParsePipeline(
+      { groupId: 'g1', sourceMessageId: 'err500', rawText: SAMPLE_11 },
+      {
+        gemini: {
+          ...createMockGeminiQueue(),
+          parseFreeText: async () => {
+            throw Object.assign(new Error('{"error":{"code":500,"message":"internal"}}'), {
+              status: 500,
+            });
+          },
+        },
+      },
+    );
+    expect(rApiJson.shipments[0]?.checkReasons).toEqual(['AI_API_ERROR']);
   });
 });

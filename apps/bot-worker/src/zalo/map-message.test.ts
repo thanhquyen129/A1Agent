@@ -57,4 +57,70 @@ describe('mapZcaMessage', () => {
     expect(mapped?.quoteMessageId).toBe('q2');
     expect(mapped?.timestamp).toBeInstanceOf(Date);
   });
+
+  it('maps chat.photo caption and infers MIME types for Zalo photos and files', () => {
+    const photo = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        msgId: 'm-photo',
+        msgType: 'chat.photo',
+        content: {
+          href: 'https://f-zpg-r.zdn.vn/photo123',
+          title: 'Báo hàng ảnh bill',
+          type: '',
+        },
+        uidFrom: 'u1',
+        ts: '1700000000000',
+      },
+    });
+    expect(photo?.text).toBe('Báo hàng ảnh bill');
+    expect(photo?.attachments[0]?.mimeType).toBe('image/jpeg');
+
+    const pdf = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        msgId: 'm-pdf',
+        msgType: 'share.file',
+        content: {
+          href: 'https://cdn/doc.pdf?v=1',
+          title: 'doc.pdf',
+          description: 'Gửi file pdf',
+        },
+        uidFrom: 'u1',
+        ts: '1700000000000',
+      },
+    });
+    expect(pdf?.text).toBe('Gửi file pdf');
+    expect(pdf?.attachments[0]?.mimeType).toBe('application/pdf');
+
+    for (const [href, expected] of [
+      ['https://cdn/a.png', 'image/png'],
+      ['https://cdn/a.webp', 'image/webp'],
+      ['https://cdn/a.jpg', 'image/jpeg'],
+      ['https://cdn/a.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+      [
+        'https://cdn/a.docx',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ],
+      ['https://cdn/a.csv', 'text/csv'],
+      ['https://cdn/a.unknown', 'application/octet-stream'],
+    ] as const) {
+      const m = mapZcaMessage({
+        threadId: 'g1',
+        data: { msgId: 'm-ext', content: { href }, uidFrom: 'u1', ts: 1 },
+      });
+      expect(m?.attachments[0]?.mimeType).toBe(expected);
+    }
+
+    const customType = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        msgId: 'm-custom',
+        content: { href: 'https://cdn/bin', type: 'custom-type' },
+        uidFrom: 'u1',
+        ts: 1,
+      },
+    });
+    expect(customType?.attachments[0]?.mimeType).toBe('custom-type');
+  });
 });

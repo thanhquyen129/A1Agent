@@ -196,4 +196,30 @@ describe('excelExporter', () => {
     expect(tong?.getRow(5).getCell(1).value).toBe('Netpost');
     expect(tong?.getRow(5).getCell(2).value).toBe(1);
   });
+
+  it('localizes internal checkReasons, deduplicates repeats, and hides raw JSON/NEEDS_CHECK- in Excel', async () => {
+    const { workbook } = await exportGroupWorkbook(
+      [
+        sample({
+          awbNumber: 'NEEDS_CHECK-8633979435124',
+          status: 'NEEDS_CHECK',
+          checkReasons: [
+            '{"error":{"code":404,"message":"models/gemini-2.5-flash","status":"NOT_FOUND"}}',
+            'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+            'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+          ],
+        }),
+      ],
+      {
+        groupName: 'Test AI',
+        dateLabel: '24/12/2026',
+        filenameDateIso: '2026-12-24',
+      },
+    );
+    const sheet = workbook.worksheets[0]!;
+    expect(sheet.getRow(5).getCell(7).value).toBe('Chưa nhận diện được AWB');
+    expect(sheet.getRow(5).getCell(12).value).toBe(
+      'AI chưa tự đọc được tin này — bấm Xem tin gốc để đối chiếu; Đã cập nhật theo tin nhắn mới',
+    );
+  });
 });

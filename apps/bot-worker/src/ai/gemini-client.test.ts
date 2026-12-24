@@ -244,4 +244,57 @@ describe('gemini-client dual-mode & resilience (CR-02)', () => {
     ).rejects.toThrow(/processing failed/);
     expect(deleted).toBe(true);
   });
+
+  it('tolerantly coerces null fields, DD/MM/YYYY flightDate, and unknown cargoType from Gemini JSON', async () => {
+    const sdk = createMockSdkAdapter({
+      generateContent: async () => ({
+        text: JSON.stringify({
+          shipments: [
+            {
+              awbNumber: '809-20129999',
+              billName: null,
+              route: null,
+              flightNumber: null,
+              flightTime: null,
+              flightDate: '24/12/2026',
+              cargoType: 'Hàng thường',
+              pieces: '12',
+              weightKg: '45,5',
+              securityFeeVnd: null,
+              notes: null,
+            },
+            {
+              awbNumber: '809-20128888',
+              flightDate: 'invalid',
+              cargoType: null,
+              pieces: 'bad',
+              weightKg: 'bad',
+              securityFeeVnd: 200000,
+              notes: 'Ghi chú',
+            },
+          ],
+        }),
+        usageMetadata: { totalTokenCount: 10 },
+      }),
+    });
+    const out = await createGeminiClient({ sdk }).parseFreeText('test');
+    expect(out.shipments[0]).toMatchObject({
+      awbNumber: '809-20129999',
+      billName: '',
+      flightDate: '2026-12-24',
+      cargoType: 'UNKNOWN',
+      pieces: 12,
+      weightKg: 45.5,
+      securityFeeVnd: 0,
+    });
+    expect(out.shipments[1]).toMatchObject({
+      awbNumber: '809-20128888',
+      flightDate: null,
+      cargoType: 'UNKNOWN',
+      pieces: 0,
+      weightKg: 0,
+      securityFeeVnd: 200000,
+      notes: 'Ghi chú',
+    });
+  });
 });

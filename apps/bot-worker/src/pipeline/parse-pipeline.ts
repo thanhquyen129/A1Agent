@@ -6,7 +6,11 @@ import {
 } from '@a1agent/shared';
 import { DailyBudgetExceededError } from '../ai/circuit-breaker.js';
 import { type GeminiQueue } from '../ai/gemini-queue.js';
-import { GeminiQuotaExceededError } from '../ai/gemini-types.js';
+import {
+  GEMINI_SHIPMENT_JSON_SCHEMA_HINT,
+  GeminiQuotaExceededError,
+  GeminiTimeoutError,
+} from '../ai/gemini-types.js';
 import {
   applyShipmentCancel,
   applyShipmentUpdate,
@@ -68,7 +72,8 @@ async function parseFreeFormWithGemini(
   const fewShotSection = buildFewShotPromptSection(fewShot);
   const response = await gemini.parseFreeText(
     [
-      'Parse Vietnamese air-cargo Zalo message into JSON {shipments:[...]}.',
+      'Parse Vietnamese air-cargo Zalo message into JSON shipments.',
+      GEMINI_SHIPMENT_JSON_SCHEMA_HINT,
       fewShotSection,
       `Message:\n${msg.rawText}`,
     ]
@@ -112,6 +117,87 @@ function resolveExistingByHint(
   const digits = awbHint.replace(/\D/g, '');
   const suffix = digits.length >= 4 ? digits.slice(-4) : digits;
   return deps.findByAwbSuffix({ groupId: msg.groupId, suffix });
+}
+
+function extractErrorStatus(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  if ('status' in err && Number.isFinite(Number((err as { status: unknown }).status))) {
+    return Number((err as { status: unknown }).status);
+  }
+  if ('statusCode' in err && Number.isFinite(Number((err as { statusCode: unknown }).statusCode))) {
+    return Number((err as { statusCode: unknown }).statusCode);
+  }
+  return undefined;
+}
+
+function classifyPipelineError(
+  err: unknown,
+  sourceMessageId: string,
+): { code: string; alertMessage?: string } {
+  if (err instanceof DailyBudgetExceededError) {
+    return {
+      code: 'AI_DAILY_BUDGET_EXCEEDED',
+      alertMessage: `A1Agent: AI_DAILY_BUDGET_EXCEEDED for message ${sourceMessageId}`,
+    };
+  }
+  if (err instanceof GeminiQuotaExceededError) {
+    return {
+      code: 'AI_QUOTA_EXCEEDED_MANUAL_REVIEW',
+      alertMessage: `A1Agent: AI_QUOTA_EXCEEDED_MANUAL_REVIEW for message ${sourceMessageId}`,
+    };
+  }
+  if (err instanceof GeminiTimeoutError) {
+    return { code: 'AI_TIMEOUT' };
+  }
+
+  const status = extractErrorStatus(err);
+  const rawMsg = err instanceof Error ? err.message : String(err);
+
+  if (status === 404 || /\b404\b|NOT_FOUND|no longer available|not found/i.test(rawMsg)) {
+    return {
+      code: 'AI_MODEL_NOT_FOUND',
+      alertMessage: `A1Agent: AI_MODEL_NOT_FOUND (HTTP 404) — kiểm tra cấu hình GEMINI_MODEL_* (msg=${sourceMessageId})`,
+    };
+  }
+  if (
+    status === 401 ||
+    status === 403 ||
+    /\b401\b|\b403\b|UNAUTHENTICATED|PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(
+      rawMsg,
+    )
+  ) {
+    return {
+      code: 'AI_AUTH_ERROR',
+      alertMessage: `A1Agent: AI_AUTH_ERROR (HTTP ${status ?? '401/403'}) — kiểm tra GEMINI_API_KEY (msg=${sourceMessageId})`,
+    };
+  }
+  if (status === 429 || /\b429\b|RESOURCE_EXHAUSTED/i.test(rawMsg)) {
+    return {
+      code: 'AI_QUOTA_EXCEEDED_MANUAL_REVIEW',
+      alertMessage: `A1Agent: AI_QUOTA_EXCEEDED_MANUAL_REVIEW for message ${sourceMessageId}`,
+    };
+  }
+  if (rawMsg.includes('PDF_INVALID_MAGIC_BYTES')) {
+    return { code: 'PDF_INVALID_MAGIC_BYTES' };
+  }
+  if (/exceeds (?:MAX_ATTACHMENT_MB|absolute max)/i.test(rawMsg)) {
+    return { code: 'ATTACHMENT_TOO_LARGE' };
+  }
+  if (
+    err instanceof SyntaxError ||
+    (err instanceof Error && err.name === 'ZodError') ||
+    /Unexpected token|JSON/i.test(rawMsg)
+  ) {
+    return { code: 'AI_PARSE_ERROR' };
+  }
+  if (
+    (status !== undefined && status >= 400) ||
+    rawMsg.trim().startsWith('{') ||
+    /gemini|ApiError/i.test(rawMsg)
+  ) {
+    return { code: 'AI_API_ERROR' };
+  }
+  return { code: 'PARSE_PIPELINE_FAILURE' };
 }
 
 /**
@@ -290,45 +376,19 @@ export async function runParsePipeline(
 
     return await parseFreeFormWithGemini(msg, deps.gemini, templates);
   } catch (err) {
+    const classified = classifyPipelineError(err, msg.sourceMessageId);
     log.error(
       {
         err,
+        reasonCode: classified.code,
         groupId: msg.groupId,
         sourceMessageId: msg.sourceMessageId,
       },
       'parse_pipeline_error',
     );
 
-    if (err instanceof DailyBudgetExceededError) {
-      await emitTelegramAlert(
-        `A1Agent: AI_DAILY_BUDGET_EXCEEDED for message ${msg.sourceMessageId}`,
-      );
-      return needsCheckFallback(
-        buildNeedsCheckParams({
-          groupId: msg.groupId,
-          sourceMessageId: msg.sourceMessageId,
-          rawText: msg.rawText,
-          reason: 'AI_DAILY_BUDGET_EXCEEDED',
-          messageTimestamp: msg.messageTimestamp,
-          attachmentUrl: msg.attachmentUrl,
-        }),
-      );
-    }
-
-    if (err instanceof GeminiQuotaExceededError) {
-      await emitTelegramAlert(
-        `A1Agent: AI_QUOTA_EXCEEDED_MANUAL_REVIEW for message ${msg.sourceMessageId}`,
-      );
-      return needsCheckFallback(
-        buildNeedsCheckParams({
-          groupId: msg.groupId,
-          sourceMessageId: msg.sourceMessageId,
-          rawText: msg.rawText,
-          reason: 'AI_QUOTA_EXCEEDED_MANUAL_REVIEW',
-          messageTimestamp: msg.messageTimestamp,
-          attachmentUrl: msg.attachmentUrl,
-        }),
-      );
+    if (classified.alertMessage) {
+      await emitTelegramAlert(classified.alertMessage);
     }
 
     return needsCheckFallback(
@@ -336,7 +396,7 @@ export async function runParsePipeline(
         groupId: msg.groupId,
         sourceMessageId: msg.sourceMessageId,
         rawText: msg.rawText,
-        reason: err instanceof Error ? err.message : 'PARSE_PIPELINE_FAILURE',
+        reason: classified.code,
         messageTimestamp: msg.messageTimestamp,
         attachmentUrl: msg.attachmentUrl,
       }),
@@ -355,7 +415,11 @@ function mergeIfNeeded(result: ParseResult, deps: PipelineDeps): ParseResult {
       flightDate: incoming.flightDate,
       awbNumber: incoming.awbNumber,
     });
-    const { record } = upsertByAwb({ existing, incoming });
+    const { record } = upsertByAwb({
+      existing,
+      incoming,
+      reasonVi: 'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+    });
     merged.push(record);
   }
   const anyUpdated = merged.some((s) => s.status === 'UPDATED');

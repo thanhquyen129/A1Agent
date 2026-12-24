@@ -47,10 +47,10 @@ describe('FirestoreShipmentRepository (DI MemoryFirestoreAdapter)', () => {
     expect(await repo.hasProcessed('msg1')).toBe(true);
   });
 
-  it('implicit overwrite on same AWB key marks UPDATED + checkReasons', async () => {
+  it('implicit overwrite on same AWB key marks UPDATED + deduplicated checkReasons (clean on first create)', async () => {
     const db = new MemoryFirestoreAdapter();
     const repo = new FirestoreShipmentRepository(db);
-    await repo.createOrUpdateShipment({
+    const first = await repo.createOrUpdateShipment({
       shipment: baseShipment,
       groupName: 'LSS',
       senderId: 'u1',
@@ -58,6 +58,9 @@ describe('FirestoreShipmentRepository (DI MemoryFirestoreAdapter)', () => {
       rawMessage: 'v1',
       implicitOverwrite: true,
     });
+    expect(first.created).toBe(true);
+    expect(first.doc.checkReasons).toEqual([]);
+
     const next = await repo.createOrUpdateShipment({
       shipment: {
         ...baseShipment,
@@ -73,8 +76,23 @@ describe('FirestoreShipmentRepository (DI MemoryFirestoreAdapter)', () => {
     });
     expect(next.created).toBe(false);
     expect(next.doc.status).toBe('UPDATED');
-    expect(next.doc.checkReasons).toContain('IMPLICIT_OVERWRITE_NEW_MESSAGE');
+    expect(next.doc.checkReasons).toEqual(['IMPLICIT_OVERWRITE_NEW_MESSAGE']);
     expect(next.doc.firestoreRevisionHistory.length).toBeGreaterThanOrEqual(2);
+
+    const third = await repo.createOrUpdateShipment({
+      shipment: {
+        ...baseShipment,
+        sourceMessageId: 'msg3',
+        pieces: 15,
+        weightKg: 190,
+      },
+      groupName: 'LSS',
+      senderId: 'u1',
+      senderName: 'Ops',
+      rawMessage: 'v3',
+      implicitOverwrite: true,
+    });
+    expect(third.doc.checkReasons).toEqual(['IMPLICIT_OVERWRITE_NEW_MESSAGE']);
   });
 
   it('updateShipment CANCEL and saveNeedsCheck for NEEDS_CHECK docId', async () => {

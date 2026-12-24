@@ -1,4 +1,4 @@
-import { type ShipmentRecord } from '@a1agent/shared';
+import { formatAwbDisplayVi, formatCheckReasonsVi, type ShipmentRecord } from '@a1agent/shared';
 
 import { formatIsoDateVi } from '../lib/dates.js';
 import { formatVnd, formatWeightKg } from '../lib/format.js';
@@ -52,68 +52,87 @@ export function ShipmentsTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id ?? row.awbNumber}
-              className={`border-t border-slate-100 ${statusRowClassName(row.status)}`}
-            >
-              <td className="px-3 py-2">{formatIsoDateVi(row.flightDate)}</td>
-              <td className="px-3 py-2">{groupNameFor(row.groupId)}</td>
-              <td className="px-3 py-2 font-mono">{row.awbNumber}</td>
-              <td className="px-3 py-2">{row.billName}</td>
-              <td className="px-3 py-2 text-right">{row.pieces}</td>
-              <td className="px-3 py-2 text-right">{formatWeightKg(row.weightKg)}</td>
-              <td className="px-3 py-2 text-right">{formatVnd(row.securityFeeVnd)}</td>
-              <td className="px-3 py-2">
-                <span
-                  className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusBadgeClassName(row.status)}`}
-                >
-                  {statusLabelVi(row.status)}
-                </span>
-                {row.checkReasons.length > 0 ? (
-                  <p className="mt-1 text-xs text-amber-900">{row.checkReasons.join(' · ')}</p>
-                ) : null}
-              </td>
-              <td className="px-3 py-2">
-                <div className="flex flex-wrap gap-2">
-                  {onConfirmOk && (row.status === 'NEEDS_CHECK' || row.status === 'UPDATED') ? (
+          {rows.map((row) => {
+            const awb = formatAwbDisplayVi(row.awbNumber);
+            const reasonsVi = formatCheckReasonsVi(row.checkReasons);
+            return (
+              <tr
+                key={row.id ?? row.awbNumber}
+                className={`border-t border-slate-100 ${statusRowClassName(row.status)}`}
+              >
+                <td className="px-3 py-2">{formatIsoDateVi(row.flightDate)}</td>
+                <td className="px-3 py-2">{groupNameFor(row.groupId)}</td>
+                <td className="px-3 py-2">
+                  {awb.isTemporary ? (
+                    <div>
+                      <span className="inline-flex rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                        {awb.label}
+                      </span>
+                      {awb.shortRef ? (
+                        <p className="mt-0.5 font-mono text-xs text-slate-500">
+                          Mã tạm {awb.shortRef}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="font-mono">{awb.label}</span>
+                  )}
+                </td>
+                <td className="px-3 py-2">{row.billName}</td>
+                <td className="px-3 py-2 text-right">{row.pieces}</td>
+                <td className="px-3 py-2 text-right">{formatWeightKg(row.weightKg)}</td>
+                <td className="px-3 py-2 text-right">{formatVnd(row.securityFeeVnd)}</td>
+                <td className="px-3 py-2">
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusBadgeClassName(row.status)}`}
+                  >
+                    {statusLabelVi(row.status)}
+                  </span>
+                  {reasonsVi.length > 0 ? (
+                    <p className="mt-1 text-xs text-amber-900">{reasonsVi.join(' · ')}</p>
+                  ) : null}
+                </td>
+                <td className="px-3 py-2">
+                  <div className="flex flex-wrap gap-2">
+                    {onConfirmOk && (row.status === 'NEEDS_CHECK' || row.status === 'UPDATED') ? (
+                      <button
+                        type="button"
+                        disabled={confirmingId === (row.id ?? row.awbNumber)}
+                        className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                        onClick={() => void onConfirmOk(row)}
+                      >
+                        Xác nhận OK
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      disabled={confirmingId === (row.id ?? row.awbNumber)}
-                      className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
-                      onClick={() => void onConfirmOk(row)}
+                      className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-sm font-semibold text-white"
+                      onClick={() => onEdit(row)}
                     >
-                      Xác nhận OK
+                      Sửa
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-sm font-semibold text-white"
-                    onClick={() => onEdit(row)}
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
-                    onClick={() => onViewRaw(row)}
-                  >
-                    Xem tin gốc
-                  </button>
-                  {row.attachmentUrl ? (
-                    <a
-                      className="rounded-lg border border-sky-600 px-2.5 py-1.5 text-sm font-semibold text-sky-800"
-                      href={row.attachmentUrl}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
+                      onClick={() => onViewRaw(row)}
                     >
-                      Mở chứng từ
-                    </a>
-                  ) : null}
-                </div>
-              </td>
-            </tr>
-          ))}
+                      Xem tin gốc
+                    </button>
+                    {row.attachmentUrl ? (
+                      <a
+                        className="rounded-lg border border-sky-600 px-2.5 py-1.5 text-sm font-semibold text-sky-800"
+                        href={row.attachmentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Mở chứng từ
+                      </a>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

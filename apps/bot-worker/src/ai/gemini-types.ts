@@ -1,22 +1,64 @@
 import { z } from 'zod/v3';
 import { CargoTypeEnum } from '@a1agent/shared';
 
-const GeminiShipmentDraftSchema = z.object({
-  billName: z.string().default(''),
-  route: z.string().default(''),
-  flightNumber: z.string().default(''),
-  flightTime: z.string().default(''),
-  flightDate: z
+export const GEMINI_SHIPMENT_JSON_SCHEMA_HINT =
+  'Return JSON strictly matching {"shipments":[{"billName":"string","route":"HAN-DAD","flightNumber":"VN215","flightTime":"08:30","flightDate":"YYYY-MM-DD or null","awbNumber":"809-20125081","cargoType":"HTT|PER|VUL|GEN|OTHER|UNKNOWN","pieces":0,"weightKg":0,"securityFeeVnd":0,"notes":""}]}.';
+
+const nullToString = z.preprocess((v) => (v == null ? '' : String(v)), z.string());
+
+const nullToNonNegInt = z.preprocess((v) => {
+  if (v == null || v === '') return 0;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+}, z.number().int().nonnegative());
+
+const nullToNonNegNum = z.preprocess((v) => {
+  if (v == null || v === '') return 0;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}, z.number().nonnegative());
+
+const tolerantFlightDate = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return null;
+    const trimmed = v.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const dm = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dm?.[1] && dm[2] && dm[3]) {
+      return `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+    }
+    return null;
+  },
+  z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .default(null),
+    .nullable(),
+);
+
+const tolerantCargoType = z.preprocess((v) => {
+  if (typeof v !== 'string') return 'UNKNOWN';
+  const upper = v.trim().toUpperCase();
+  if ((CargoTypeEnum.options as readonly string[]).includes(upper)) return upper;
+  return 'UNKNOWN';
+}, CargoTypeEnum);
+
+const tolerantOptionalString = z.preprocess(
+  (v) => (v == null || v === '' ? undefined : String(v)),
+  z.string().optional(),
+);
+
+const GeminiShipmentDraftSchema = z.object({
+  billName: nullToString.default(''),
+  route: nullToString.default(''),
+  flightNumber: nullToString.default(''),
+  flightTime: nullToString.default(''),
+  flightDate: tolerantFlightDate.default(null),
   awbNumber: z.string().min(1),
-  cargoType: CargoTypeEnum.default('UNKNOWN'),
-  pieces: z.number().int().nonnegative().default(0),
-  weightKg: z.number().nonnegative().default(0),
-  securityFeeVnd: z.number().int().nonnegative().default(0),
-  notes: z.string().optional(),
+  cargoType: tolerantCargoType.default('UNKNOWN'),
+  pieces: nullToNonNegInt.default(0),
+  weightKg: nullToNonNegNum.default(0),
+  securityFeeVnd: nullToNonNegInt.default(0),
+  notes: tolerantOptionalString,
 });
 export type GeminiShipmentDraft = z.infer<typeof GeminiShipmentDraftSchema>;
 

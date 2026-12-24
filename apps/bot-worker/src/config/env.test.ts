@@ -20,6 +20,17 @@ describe('env config', () => {
     expect(getEnv().GEMINI_MODEL_FAST).toBe('fast-model');
   });
 
+  it('uses verified Gemini 3.x models by default', () => {
+    resetEnvCacheForTests();
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      GEMINI_API_KEY: 'k',
+    });
+    expect(env.GEMINI_MODEL_FAST).toBe('gemini-3.5-flash-lite');
+    expect(env.GEMINI_MODEL_VISION).toBe('gemini-3.5-flash-lite');
+    expect(env.GEMINI_MODEL_FALLBACK).toBe('gemini-3-flash-preview');
+  });
+
   it('fails fast on invalid enum', () => {
     resetEnvCacheForTests();
     expect(() =>

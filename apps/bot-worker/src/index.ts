@@ -112,6 +112,48 @@ function prepareEnv(opts: BootstrapOptions): BotEnv {
   return loadEnv();
 }
 
+async function hydrateInboundAttachments(
+  msg: Parameters<MessageProcessor['process']>[0],
+  groupsCache: MonitoredGroupsCache,
+): Promise<Parameters<MessageProcessor['process']>[0]> {
+  const groupName =
+    msg.groupName ?? groupsCache.listActive().find((g) => g.groupId === msg.groupId)?.groupName;
+  if (msg.attachments.length === 0) {
+    return groupName ? { ...msg, groupName } : msg;
+  }
+  const maxBytes = getEnv().MAX_ATTACHMENT_MB * 1024 * 1024;
+  const hydrated = await Promise.all(
+    msg.attachments.map(async (att) => {
+      if (att.buffer && att.buffer.byteLength > 0) return att;
+      if (!att.mediaUrl) return att;
+      try {
+        const res = await fetch(att.mediaUrl, { signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) {
+          log.warn({ status: res.status, mediaUrl: att.mediaUrl }, 'attachment_fetch_http_error');
+          return att;
+        }
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.byteLength === 0 || buf.byteLength > maxBytes) {
+          log.warn({ bytes: buf.byteLength, maxBytes }, 'attachment_fetch_size_skipped');
+          return att;
+        }
+        const contentType = res.headers.get('content-type')?.split(';')[0]?.trim();
+        const mimeType =
+          att.mimeType === 'application/octet-stream' && contentType ? contentType : att.mimeType;
+        return { ...att, mimeType, buffer: buf };
+      } catch (err) {
+        log.warn({ err, mediaUrl: att.mediaUrl }, 'attachment_fetch_failed');
+        return att;
+      }
+    }),
+  );
+  return {
+    ...msg,
+    ...(groupName ? { groupName } : {}),
+    attachments: hydrated,
+  };
+}
+
 async function wireInbound(params: {
   gateway: IMessagingGateway;
   commandHandler: CommandHandler;
@@ -140,7 +182,8 @@ async function wireInbound(params: {
       return;
     }
     try {
-      await processor.process(msg);
+      const enriched = await hydrateInboundAttachments(msg, groupsCache);
+      await processor.process(enriched);
       await statusWriter.heartbeat();
       await statusWriter.syncGeminiQuota();
     } catch (err) {

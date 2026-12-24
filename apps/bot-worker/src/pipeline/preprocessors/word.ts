@@ -1,6 +1,7 @@
 import mammoth from 'mammoth';
 import { type ParseResult, type ShipmentRecord } from '@a1agent/shared';
 import { type GeminiQueue } from '../../ai/gemini-queue.js';
+import { GEMINI_SHIPMENT_JSON_SCHEMA_HINT } from '../../ai/gemini-types.js';
 import { createLogger } from '../../ops/logger.js';
 import { parseWithRegex, type RegexParseContext } from '../../parsers/regex-parser.js';
 import { parseWithTemplates } from '../../parsers/template-parser.js';
@@ -115,7 +116,7 @@ export async function parseWordAttachment(params: WordParseParams): Promise<Pars
   }
 
   const geminiResponse = await params.gemini.parseFreeText(
-    `Parse Vietnamese air-cargo report into JSON shipments.\n${text}`,
+    `Parse Vietnamese air-cargo report into JSON shipments.\n${GEMINI_SHIPMENT_JSON_SCHEMA_HINT}\n${text}`,
   );
   const shipments = draftsToShipments(
     buildDraftMapperParams({

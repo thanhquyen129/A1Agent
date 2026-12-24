@@ -1,4 +1,4 @@
-import { type ShipmentRecord } from '@a1agent/shared';
+import { dedupeCheckReasons, type ShipmentRecord } from '@a1agent/shared';
 import {
   applyShipmentCancel,
   applyShipmentUpdate,
@@ -125,9 +125,7 @@ export class MemoryShipmentRepository implements IShipmentRepository {
       existing,
       incoming: {
         ...input.shipment,
-        checkReasons: input.implicitOverwrite
-          ? [...input.shipment.checkReasons, 'IMPLICIT_OVERWRITE_NEW_MESSAGE']
-          : input.shipment.checkReasons,
+        checkReasons: dedupeCheckReasons(input.shipment.checkReasons),
       },
       reasonVi: input.implicitOverwrite
         ? 'IMPLICIT_OVERWRITE_NEW_MESSAGE'
@@ -152,8 +150,11 @@ export class MemoryShipmentRepository implements IShipmentRepository {
         },
       ];
       doc.status = 'UPDATED';
-      if (!doc.checkReasons.includes('IMPLICIT_OVERWRITE_NEW_MESSAGE') && input.implicitOverwrite) {
-        doc.checkReasons = [...doc.checkReasons, 'IMPLICIT_OVERWRITE_NEW_MESSAGE'];
+      if (input.implicitOverwrite) {
+        doc.checkReasons = dedupeCheckReasons([
+          ...doc.checkReasons,
+          'IMPLICIT_OVERWRITE_NEW_MESSAGE',
+        ]);
       }
     } else {
       doc.firestoreRevisionHistory = [
@@ -205,9 +206,9 @@ export class MemoryShipmentRepository implements IShipmentRepository {
         },
       ],
     };
-    if (params.checkReason && !merged.checkReasons.includes(params.checkReason)) {
-      merged.checkReasons = [...merged.checkReasons, params.checkReason];
-    }
+    merged.checkReasons = params.checkReason
+      ? dedupeCheckReasons([...merged.checkReasons, params.checkReason])
+      : dedupeCheckReasons(merged.checkReasons);
     this.shipments.set(params.docId, merged);
     this.bySourceMessage.set(params.next.sourceMessageId, params.docId);
     this.processed.add(params.next.sourceMessageId);
@@ -218,7 +219,7 @@ export class MemoryShipmentRepository implements IShipmentRepository {
     const shipment: ShipmentRecord = {
       ...input.shipment,
       status: 'NEEDS_CHECK',
-      checkReasons: [...new Set([...input.shipment.checkReasons, ...input.reasons])],
+      checkReasons: dedupeCheckReasons([...input.shipment.checkReasons, ...input.reasons]),
     };
     const doc = toDoc(shipment, {
       groupName: input.groupName,
