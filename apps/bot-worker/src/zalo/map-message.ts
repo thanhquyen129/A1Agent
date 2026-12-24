@@ -31,11 +31,15 @@ function collectHttpUrls(content: Record<string, unknown>): string[] {
     }
   };
   push(content['href']);
+  push(content['oriUrl']);
   push(content['url']);
   if (typeof content['params'] === 'string' && content['params'].trim().startsWith('{')) {
     try {
       const parsed = JSON.parse(content['params']) as Record<string, unknown>;
       push(parsed['hd']);
+      push(parsed['ori']);
+      push(parsed['oriUrl']);
+      push(parsed['normalUrl']);
       push(parsed['normal']);
       push(parsed['url']);
       push(parsed['href']);
@@ -45,6 +49,27 @@ function collectHttpUrls(content: Record<string, unknown>): string[] {
   }
   push(content['thumb']);
   return urls;
+}
+
+function parseAttachmentObject(content: unknown, msgType: string): Record<string, unknown> | null {
+  if (content && typeof content === 'object') {
+    return content as Record<string, unknown>;
+  }
+  if (
+    typeof content === 'string' &&
+    (msgType === 'chat.photo' || msgType === 'share.file') &&
+    content.trim().startsWith('{')
+  ) {
+    try {
+      const parsed = JSON.parse(content) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export function mapZcaMessage(raw: unknown): InboundMessage | null {
@@ -62,22 +87,27 @@ export function mapZcaMessage(raw: unknown): InboundMessage | null {
   const dName = String(data['dName'] ?? data['senderName'] ?? uidFrom);
   const quote = data['quote'] as Record<string, unknown> | undefined;
   const quoteMessageId =
-    quote && (quote['msgId'] || quote['messageId'])
-      ? String(quote['msgId'] ?? quote['messageId'])
+    quote && (quote['msgId'] || quote['messageId'] || quote['globalMsgId'])
+      ? String(quote['msgId'] ?? quote['messageId'] ?? quote['globalMsgId'])
       : undefined;
   const tsRaw = data['ts'] ?? data['timestamp'] ?? Date.now();
   const tsNum = typeof tsRaw === 'number' ? tsRaw : Number(tsRaw);
   const attachments: InboundMessage['attachments'] = [];
-  if (content && typeof content === 'object') {
-    const c = content as Record<string, unknown>;
-    const candidateUrls = collectHttpUrls(c);
+  const attachmentObj = parseAttachmentObject(content, msgType);
+  if (attachmentObj) {
+    if (typeof content === 'string') {
+      text = '';
+    }
+    const candidateUrls = collectHttpUrls(attachmentObj);
     const primaryUrl = candidateUrls[0];
-    const title = typeof c['title'] === 'string' ? c['title'].trim() : undefined;
-    const description = typeof c['description'] === 'string' ? c['description'].trim() : '';
+    const title =
+      typeof attachmentObj['title'] === 'string' ? attachmentObj['title'].trim() : undefined;
+    const description =
+      typeof attachmentObj['description'] === 'string' ? attachmentObj['description'].trim() : '';
     if (primaryUrl) {
       const att: InboundMessage['attachments'][number] = {
         mediaUrl: primaryUrl,
-        mimeType: inferMimeType(c['type'], msgType, primaryUrl, title),
+        mimeType: inferMimeType(attachmentObj['type'], msgType, primaryUrl, title),
       };
       if (candidateUrls.length > 1) att.fallbackUrls = candidateUrls.slice(1);
       if (title) att.fileName = title;

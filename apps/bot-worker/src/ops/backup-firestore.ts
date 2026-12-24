@@ -3,7 +3,8 @@ import { createLogger } from './logger.js';
 
 const log = createLogger('backup-firestore');
 
-const BACKUP_DRIVE_FOLDER_PARTS = ['A1Agent_Vault', '_Backups'] as const;
+// GOOGLE_DRIVE_ROOT_FOLDER_ID already points to A1Agent_Vault; store directly under <Root>/_Backups.
+const BACKUP_DRIVE_FOLDER_PARTS = ['_Backups'] as const;
 const BACKUP_RETENTION_DAYS = 30;
 
 interface BackupShipmentDoc {

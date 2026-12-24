@@ -46,9 +46,11 @@ describe('DriveVault', () => {
 
   it('GoogleDriveVault success path + mime extensions + sanitize group', async () => {
     let calls = 0;
+    const seenPaths: string[][] = [];
     const api: DriveApi = {
       ensureFolderPath: async (parts) => {
-        expect(parts[0]).toBe('A1Agent_Vault');
+        seenPaths.push(parts);
+        expect(parts).not.toContain('A1Agent_Vault');
         return 'folder-1';
       },
       uploadFile: async (params) => {
@@ -70,10 +72,12 @@ describe('DriveVault', () => {
     expect(ok.ok).toBe(true);
     expect(ok.fileId).toBe('f1');
     expect(calls).toBe(1);
+    expect(seenPaths[0]).toEqual(['2026-12-11', 'LSS_HA_NOI']);
 
     for (const mime of [
       'image/jpeg',
       'image/png',
+      'image/webp',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ] as const) {

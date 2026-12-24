@@ -160,5 +160,37 @@ describe('mapZcaMessage', () => {
       },
     });
     expect(badParams?.attachments[0]?.mediaUrl).toBe('https://cdn/pic.jpg');
+
+    const stringifiedPhoto = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        msgId: 'm-json-photo',
+        msgType: 'chat.photo',
+        content: JSON.stringify({
+          href: 'https://f-zpg-r.zdn.vn/str.jpg',
+          title: '',
+          type: '',
+        }),
+        uidFrom: 'u1',
+        quote: { globalMsgId: 99887766 },
+        ts: 1,
+      },
+    });
+    expect(stringifiedPhoto?.text).toBe('');
+    expect(stringifiedPhoto?.quoteMessageId).toBe('99887766');
+    expect(stringifiedPhoto?.attachments[0]?.mediaUrl).toBe('https://f-zpg-r.zdn.vn/str.jpg');
+    expect(stringifiedPhoto?.attachments[0]?.mimeType).toBe('image/jpeg');
+
+    const invalidStringPhoto = mapZcaMessage({
+      threadId: 'g1',
+      data: {
+        msgId: 'm-bad-str',
+        msgType: 'chat.photo',
+        content: '{not-valid-json',
+        uidFrom: 'u1',
+        ts: 1,
+      },
+    });
+    expect(invalidStringPhoto?.attachments).toHaveLength(0);
   });
 });

@@ -1,3 +1,4 @@
+import { toFlightDateInVn } from '@a1agent/shared';
 import { createLogger } from '../ops/logger.js';
 import { getEnv } from '../config/env.js';
 
@@ -6,6 +7,7 @@ const log = createLogger('drive-vault');
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
+  'image/webp',
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -63,6 +65,8 @@ function extFromMime(mime: string, original?: string): string {
       return 'jpg';
     case 'image/png':
       return 'png';
+    case 'image/webp':
+      return 'webp';
     case 'application/pdf':
       return 'pdf';
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
@@ -108,15 +112,17 @@ export class GoogleDriveVault implements DriveVault {
       return { ok: false, errorCodes: ['ATTACHMENT_MIME_UNSUPPORTED'] };
     }
 
-    const day = (input.now ?? new Date()).toISOString().slice(0, 10);
+    const now = input.now ?? new Date();
+    const day = toFlightDateInVn(now);
     const group = sanitizeGroupName(input.groupName);
     const ext = extFromMime(input.mimeType, input.originalFileName);
-    const ts = (input.now ?? new Date()).toISOString().replace(/[:.]/g, '-');
+    const ts = now.toISOString().replace(/[:.]/g, '-');
     const fileName = `${input.flightDate}_${input.awbNumber}_${ts}.${ext}`;
 
     try {
+      // GOOGLE_DRIVE_ROOT_FOLDER_ID already points to A1Agent_Vault — never nest A1Agent_Vault twice.
       const parentId = await withRetries(
-        () => this.api.ensureFolderPath(['A1Agent_Vault', day, group]),
+        () => this.api.ensureFolderPath([day, group]),
         this.retryDelaysMs,
       );
       const uploaded = await withRetries(

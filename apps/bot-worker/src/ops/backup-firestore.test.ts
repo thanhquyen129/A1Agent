@@ -44,7 +44,8 @@ describe('backup-firestore', () => {
       },
       drive: {
         ensureFolderPath: async (parts) => {
-          expect(parts).toEqual(['A1Agent_Vault', '_Backups']);
+          expect(parts).toEqual(['_Backups']);
+          expect(parts).not.toContain('A1Agent_Vault');
           return 'folder-backups';
         },
         uploadFile: async (p) => {
