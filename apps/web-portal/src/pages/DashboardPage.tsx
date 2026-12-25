@@ -1,16 +1,26 @@
-import { compareShipmentsByFlightDateThenSentDesc, type ShipmentRecord } from '@a1agent/shared';
+import {
+  compareShipmentsByFlightDateThenSentDesc,
+  isGroupVisibleToUser,
+  isUpcomingUnconfirmedFlight,
+  type BotRuntimeSettings,
+  type ShipmentRecord,
+  type SystemStatus,
+} from '@a1agent/shared';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { ActionHub } from '../components/ActionHub.js';
 import { CreateShipmentModal } from '../components/CreateShipmentModal.js';
 import { EditShipmentModal } from '../components/EditShipmentModal.js';
 import { FilterBar, type FilterState } from '../components/FilterBar.js';
 import { KpiCards } from '../components/KpiCards.js';
+import { QuickReplyModal } from '../components/QuickReplyModal.js';
 import { RawMessageModal } from '../components/RawMessageModal.js';
 import { ShipmentsTable } from '../components/ShipmentsTable.js';
 import { dateRangeLabel, resolvePresetRange, todayIsoInHcm } from '../lib/dates.js';
 import { shipmentMatchesSearch } from '../lib/format.js';
 import { type PortalUser } from '../services/authService.js';
 import { downloadConsolidated, downloadSplitByGroup } from '../services/excelDownload.js';
+import { subscribeBotRuntimeSettings } from '../services/settingsService.js';
 import {
   computeKpiTotals,
   confirmShipmentOk,
@@ -18,6 +28,7 @@ import {
   listMonitoredGroups,
   resolveGroupName,
   subscribeShipmentsInRange,
+  subscribeSystemStatus,
   updateShipment,
   type ManualShipmentInput,
   type ShipmentUpdateInput,
@@ -36,12 +47,17 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
     dateRange: { ...initialRange, preset: 'today' },
     awbQuery: '',
     needsCheckOnly: false,
+    tagFilter: '',
+    upcomingOnly: false,
   });
   const [groups, setGroups] = useState<Awaited<ReturnType<typeof listMonitoredGroups>>>([]);
   const [rows, setRows] = useState<ShipmentRecord[]>([]);
+  const [botStatus, setBotStatus] = useState<SystemStatus | null>(null);
+  const [botSettings, setBotSettings] = useState<BotRuntimeSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editRow, setEditRow] = useState<ShipmentRecord | null>(null);
   const [rawRow, setRawRow] = useState<ShipmentRecord | null>(null);
+  const [quickReplyRow, setQuickReplyRow] = useState<ShipmentRecord | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [excelBusy, setExcelBusy] = useState(false);
@@ -56,23 +72,71 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
   }, []);
 
   useEffect(() => {
+    const unsubs = [
+      subscribeSystemStatus(setBotStatus, () => undefined),
+      subscribeBotRuntimeSettings(setBotSettings, () => undefined),
+    ];
+    return () => {
+      for (const u of unsubs) u();
+    };
+  }, []);
+
+  useEffect(() => {
     return subscribeShipmentsInRange(filter.dateRange.start, filter.dateRange.end, setRows, (msg) =>
       setLoadError(msg),
     );
   }, [filter.dateRange.start, filter.dateRange.end]);
 
+  const groupMap = useMemo(() => {
+    const map = new Map<string, (typeof groups)[number]>();
+    for (const g of groups) map.set(g.groupId, g);
+    return map;
+  }, [groups]);
+
+  const visibleGroups = useMemo(
+    () => groups.filter((g) => isGroupVisibleToUser(g, user)),
+    [groups, user],
+  );
+
+  const availableTags = useMemo(() => {
+    if (user.role !== 'admin') return [];
+    const set = new Set<string>();
+    for (const g of visibleGroups) {
+      for (const tag of g.tags ?? []) {
+        if (tag.trim()) set.add(tag.trim());
+      }
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [user.role, visibleGroups]);
+
+  const roleScopedRows = useMemo(() => {
+    if (user.role === 'admin') return rows;
+    return rows.filter((r) => {
+      const grp = groupMap.get(r.groupId);
+      if (!grp) return true;
+      return isGroupVisibleToUser(grp, user);
+    });
+  }, [rows, groupMap, user]);
+
   const filtered = useMemo(() => {
-    return rows
+    return roleScopedRows
       .filter((r) => {
         if (filter.groupId && r.groupId !== filter.groupId) return false;
+        if (filter.tagFilter) {
+          const grp = groupMap.get(r.groupId);
+          if (!grp?.tags?.includes(filter.tagFilter)) return false;
+        }
         if (filter.needsCheckOnly && r.status !== 'NEEDS_CHECK' && r.status !== 'UPDATED') {
+          return false;
+        }
+        if (filter.upcomingOnly && !isUpcomingUnconfirmedFlight(r)) {
           return false;
         }
         if (!shipmentMatchesSearch(r, filter.awbQuery)) return false;
         return true;
       })
       .sort(compareShipmentsByFlightDateThenSentDesc);
-  }, [rows, filter]);
+  }, [roleScopedRows, groupMap, filter]);
 
   const kpis = useMemo(() => computeKpiTotals(filtered), [filtered]);
   const groupNameFor = (groupId: string) => resolveGroupName(groups, groupId);
@@ -183,7 +247,34 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
 
   return (
     <DashboardLayout user={user} {...(onOpenAdmin ? { onOpenAdmin } : {})}>
-      <FilterBar groups={groups} value={filter} onChange={setFilter} />
+      <ActionHub
+        rows={roleScopedRows}
+        groups={visibleGroups}
+        botStatus={botStatus}
+        defaultDormantHours={botSettings?.defaultDormantHours ?? 48}
+        needsCheckOnly={filter.needsCheckOnly}
+        upcomingOnly={Boolean(filter.upcomingOnly)}
+        onToggleNeedsCheck={() =>
+          setFilter((prev) => ({
+            ...prev,
+            needsCheckOnly: !prev.needsCheckOnly,
+            upcomingOnly: false,
+          }))
+        }
+        onToggleUpcoming={() =>
+          setFilter((prev) => ({
+            ...prev,
+            upcomingOnly: !prev.upcomingOnly,
+            needsCheckOnly: false,
+          }))
+        }
+      />
+      <FilterBar
+        groups={visibleGroups}
+        value={filter}
+        onChange={setFilter}
+        availableTags={availableTags}
+      />
       <KpiCards totals={kpis} />
 
       <div className="flex flex-wrap gap-3">
@@ -220,12 +311,13 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
         onEdit={setEditRow}
         onViewRaw={setRawRow}
         onConfirmOk={handleConfirmOk}
+        onQuickReply={setQuickReplyRow}
         confirmingId={confirmingId}
       />
 
       {showCreateModal ? (
         <CreateShipmentModal
-          groups={groups}
+          groups={visibleGroups}
           actorEmail={user.email}
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateManual}
@@ -239,6 +331,15 @@ export function DashboardPage({ user, onOpenAdmin }: DashboardPageProps) {
         />
       ) : null}
       {rawRow ? <RawMessageModal shipment={rawRow} onClose={() => setRawRow(null)} /> : null}
+      {quickReplyRow ? (
+        <QuickReplyModal
+          shipment={quickReplyRow}
+          groupName={groupNameFor(quickReplyRow.groupId)}
+          actorEmail={user.email}
+          templates={botSettings?.quickReplyTemplates}
+          onClose={() => setQuickReplyRow(null)}
+        />
+      ) : null}
     </DashboardLayout>
   );
 }

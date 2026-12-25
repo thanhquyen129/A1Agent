@@ -15,7 +15,13 @@ export {
   type ShipmentRecord,
 } from './shipment.js';
 export { ParseResultSchema, type ParseResult } from './parse-result.js';
-export { MonitoredGroupSchema, type MonitoredGroup, isGroupActive } from './monitored-group.js';
+export {
+  MonitoredGroupSchema,
+  type MonitoredGroup,
+  isGroupActive,
+  isGroupVisibleToUser,
+  isGroupDormant,
+} from './monitored-group.js';
 export {
   SystemStatusSchema,
   type SystemStatus,
@@ -23,6 +29,10 @@ export {
   type ZaloBotRuntimeStatus,
   GeminiBillingTierEnum,
   type GeminiBillingTier,
+  BotHealthStateEnum,
+  type BotHealthState,
+  BotHealthSchema,
+  type BotHealth,
 } from './system-status.js';
 export {
   AllowedUserSchema,
@@ -53,6 +63,10 @@ export {
   ZaloContactsCatalogSchema,
   type ZaloContactsCatalog,
   HHMM_REGEX,
+  QuickReplyTemplateSchema,
+  type QuickReplyTemplate,
+  DEFAULT_QUICK_REPLY_TEMPLATES,
+  renderQuickReplyTemplate,
   BotRuntimeSettingsSchema,
   type BotRuntimeSettings,
   BotCommandNameEnum,
@@ -65,5 +79,15 @@ export {
   type BotCommandRequest,
   AllowedCommandSenderSchema,
   type AllowedCommandSender,
+  BroadcastJobStatusEnum,
+  type BroadcastJobStatus,
+  BroadcastGroupResultSchema,
+  type BroadcastGroupResult,
+  BroadcastJobSchema,
+  type BroadcastJob,
+  QuickReplyStatusEnum,
+  type QuickReplyStatus,
+  QuickReplyRequestSchema,
+  type QuickReplyRequest,
   hhmmToCronExpr,
 } from './bot-control.js';

@@ -32,6 +32,7 @@ describe('BotSettingsCache (CR-03)', () => {
     });
 
     expect(cache.getDefaultReportGroupId()).toBe('env-g1');
+    expect(cache.getDailySendLimit()).toBe(150);
     expect(cache.getCronExpressions()).toEqual(['0 18 * * *']);
 
     cache.start();
@@ -46,11 +47,16 @@ describe('BotSettingsCache (CR-03)', () => {
       defaultReportGroupName: 'LSS Điều phối',
       autoReportEnabled: false,
       reportSchedules: ['17:30', '21:00'],
+      dailySendLimit: 120,
+      defaultDormantHours: 36,
+      quickReplyTemplates: [{ id: 't1', label: 'Xác nhận', body: 'OK {awb}' }],
       updatedBy: 'admin@lss.vn',
     });
 
     expect(cache.getDefaultReportGroupId()).toBe('fs-g2');
+    expect(cache.getDailySendLimit()).toBe(120);
     expect(cache.get().autoReportEnabled).toBe(false);
+    expect(cache.get().quickReplyTemplates).toHaveLength(1);
     expect(cache.getCronExpressions()).toEqual(['30 17 * * *', '0 21 * * *']);
     expect(onChange).toHaveBeenCalledTimes(1);
 

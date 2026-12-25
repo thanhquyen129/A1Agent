@@ -12,6 +12,7 @@ import {
   type BotCommandName,
   type BotCommandRequest,
   type BotRuntimeSettings,
+  type QuickReplyTemplate,
   type UserRole,
   type ZaloContactsCatalog,
   type ZaloGroupsCatalog,
@@ -149,24 +150,52 @@ export async function saveBotRuntimeSettings(
     defaultReportGroupName: string | null;
     autoReportEnabled: boolean;
     reportSchedules: string[];
+    dailySendLimit?: number | undefined;
+    defaultDormantHours?: number | undefined;
+    quickReplyTemplates?: QuickReplyTemplate[] | undefined;
   },
   actorEmail: string,
 ): Promise<BotRuntimeSettings> {
   const now = new Date().toISOString();
-  const payload = BotRuntimeSettingsSchema.parse({
+  const rawPayload: Record<string, unknown> = {
     defaultReportGroupId: input.defaultReportGroupId || null,
     defaultReportGroupName: input.defaultReportGroupName || null,
     autoReportEnabled: input.autoReportEnabled,
     reportSchedules: input.reportSchedules,
     updatedAt: now,
     updatedBy: actorEmail,
-  });
+  };
+  if (input.dailySendLimit !== undefined) rawPayload['dailySendLimit'] = input.dailySendLimit;
+  if (input.defaultDormantHours !== undefined) {
+    rawPayload['defaultDormantHours'] = input.defaultDormantHours;
+  }
+  if (input.quickReplyTemplates !== undefined) {
+    rawPayload['quickReplyTemplates'] = input.quickReplyTemplates;
+  }
+  const payload = BotRuntimeSettingsSchema.parse(rawPayload);
+  const firestorePayload: Record<string, unknown> = {
+    defaultReportGroupId: payload.defaultReportGroupId,
+    defaultReportGroupName: payload.defaultReportGroupName,
+    autoReportEnabled: payload.autoReportEnabled,
+    reportSchedules: payload.reportSchedules,
+    updatedAt: now,
+    updatedBy: actorEmail,
+  };
+  if (payload.dailySendLimit !== undefined) {
+    firestorePayload['dailySendLimit'] = payload.dailySendLimit;
+  }
+  if (payload.defaultDormantHours !== undefined) {
+    firestorePayload['defaultDormantHours'] = payload.defaultDormantHours;
+  }
+  if (payload.quickReplyTemplates !== undefined) {
+    firestorePayload['quickReplyTemplates'] = payload.quickReplyTemplates;
+  }
 
   if (isDemoModeActive()) {
     Object.assign(demoBotSettings, payload);
   } else {
     const db = getFirestoreDb();
-    await setDoc(doc(db, 'system_config', 'bot_settings'), payload);
+    await setDoc(doc(db, 'system_config', 'bot_settings'), firestorePayload);
   }
 
   await writeAuditLog({
@@ -178,8 +207,12 @@ export async function saveBotRuntimeSettings(
       defaultReportGroupName: payload.defaultReportGroupName,
       autoReportEnabled: payload.autoReportEnabled,
       reportSchedules: payload.reportSchedules,
+      ...(payload.dailySendLimit !== undefined ? { dailySendLimit: payload.dailySendLimit } : {}),
+      ...(payload.defaultDormantHours !== undefined
+        ? { defaultDormantHours: payload.defaultDormantHours }
+        : {}),
     },
-    note: 'Cập nhật lịch gửi bảng kê tự động',
+    note: 'Cập nhật cấu hình vận hành bot',
   });
 
   return payload;

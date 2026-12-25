@@ -11,6 +11,8 @@ export const AuditLogSchema = z.object({
     'allowed_user',
     'command_sender',
     'bot_settings',
+    'broadcast_job',
+    'quick_reply',
     'other',
   ]),
   entityId: z.string().min(1),

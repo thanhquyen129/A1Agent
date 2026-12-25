@@ -397,6 +397,14 @@ export async function upsertMonitoredGroup(
     cutoffTime: group.cutoffTime,
     reportRecipientGroupId: group.reportRecipientGroupId,
     ...(group.notes !== undefined ? { notes: group.notes } : {}),
+    ...(group.tags !== undefined ? { tags: group.tags } : {}),
+    ...(group.operationalNote !== undefined ? { operationalNote: group.operationalNote } : {}),
+    ...(group.assignedStaffEmails !== undefined
+      ? { assignedStaffEmails: group.assignedStaffEmails }
+      : {}),
+    ...(group.dormantThresholdHours !== undefined
+      ? { dormantThresholdHours: group.dormantThresholdHours }
+      : {}),
     updatedAt: now,
     updatedBy: actorEmail,
   };
@@ -417,6 +425,10 @@ export async function upsertMonitoredGroup(
       groupName: group.groupName,
       active: group.active,
       excelSheetName: group.excelSheetName,
+      ...(group.tags !== undefined ? { tags: group.tags } : {}),
+      ...(group.assignedStaffEmails !== undefined
+        ? { assignedStaffEmails: group.assignedStaffEmails }
+        : {}),
     },
   });
 }

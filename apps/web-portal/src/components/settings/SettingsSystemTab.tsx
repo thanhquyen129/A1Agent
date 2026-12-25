@@ -1,15 +1,20 @@
 import {
+  DEFAULT_QUICK_REPLY_TEMPLATES,
   formatBotCommandErrorVi,
+  formatRelativeTimeVi,
   type AuditLog,
   type BotCommandSlot,
+  type BotRuntimeSettings,
+  type QuickReplyTemplate,
   type SystemStatus,
 } from '@a1agent/shared';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { QrCodeDisplay } from '../QrCodeDisplay.js';
 
 interface SettingsSystemTabProps {
   status: SystemStatus | null;
+  settings?: BotRuntimeSettings | undefined;
   backupCommandSlot?: BotCommandSlot | undefined;
   telegramCommandSlot?: BotCommandSlot | undefined;
   backupCooldownSec: number;
@@ -21,6 +26,11 @@ interface SettingsSystemTabProps {
   onReloadAuditLogs: () => void;
   onRunBackupNow: () => Promise<void>;
   onSendTestTelegram: () => Promise<void>;
+  onSaveSystemSettings?: (patch: {
+    dailySendLimit: number;
+    defaultDormantHours: number;
+    quickReplyTemplates: QuickReplyTemplate[];
+  }) => Promise<void>;
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -33,10 +43,13 @@ const ACTION_LABELS: Record<string, string> = {
   'allowed_user.delete': 'Thu hồi quyền nhân sự',
   'command_sender.enable': 'Bật quyền gõ lệnh Zalo',
   'command_sender.disable': 'Tắt quyền gõ lệnh Zalo',
-  'bot_settings.update': 'Lưu lịch báo cáo tự động',
+  'bot_settings.update': 'Cập nhật cấu hình vận hành',
   'message_template.create': 'Tạo mẫu tin báo hàng',
   'message_template.update': 'Sửa mẫu tin báo hàng',
   'message_template.toggle': 'Bật/tắt mẫu tin báo hàng',
+  'broadcast_job.create': 'Gửi thông báo tới đối tác',
+  'broadcast_job.test_send': 'Gửi thử thông báo nội bộ',
+  'quick_reply.send': 'Nhắn nhanh vào nhóm Zalo',
 };
 
 function summarizeDiff(log: AuditLog): string {
@@ -60,6 +73,28 @@ function summarizeDiff(log: AuditLog): string {
 
 export function SettingsSystemTab(props: SettingsSystemTabProps) {
   const { status } = props;
+  const [dailySendLimit, setDailySendLimit] = useState(props.settings?.dailySendLimit ?? 150);
+  const [defaultDormantHours, setDefaultDormantHours] = useState(
+    props.settings?.defaultDormantHours ?? 48,
+  );
+  const [templates, setTemplates] = useState<QuickReplyTemplate[]>(
+    props.settings?.quickReplyTemplates?.length
+      ? props.settings.quickReplyTemplates
+      : DEFAULT_QUICK_REPLY_TEMPLATES,
+  );
+  const [savingSafety, setSavingSafety] = useState(false);
+  const [safetyMsg, setSafetyMsg] = useState<string | null>(null);
+  const [safetyErr, setSafetyErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!props.settings) return;
+    setDailySendLimit(props.settings.dailySendLimit ?? 150);
+    setDefaultDormantHours(props.settings.defaultDormantHours ?? 48);
+    if (props.settings.quickReplyTemplates?.length) {
+      setTemplates(props.settings.quickReplyTemplates);
+    }
+  }, [props.settings]);
+
   const callPct = useMemo(() => {
     if (!status || status.geminiDailyCallLimit <= 0) return 0;
     return (status.geminiCallsToday / status.geminiDailyCallLimit) * 100;
@@ -73,6 +108,55 @@ export function SettingsSystemTab(props: SettingsSystemTabProps) {
   const budgetPct = Math.max(callPct, tokenPct);
   const budgetBarClass =
     budgetPct >= 100 ? 'bg-rose-600' : budgetPct >= 80 ? 'bg-orange-500' : 'bg-emerald-600';
+
+  const health = status?.health;
+  const sentToday = health?.dailySentCount ?? 0;
+  const limitToday = health?.dailySendLimit ?? dailySendLimit;
+  const healthPct = limitToday > 0 ? (sentToday / limitToday) * 100 : 0;
+  const healthBarClass =
+    healthPct >= 100 ? 'bg-rose-600' : healthPct >= 80 ? 'bg-amber-500' : 'bg-emerald-600';
+  const healthStateLabel =
+    health?.state === 'OVER_LIMIT'
+      ? 'Đạt giới hạn ngày'
+      : health?.state === 'NEAR_LIMIT'
+        ? 'Gần hết hạn mức'
+        : health?.state === 'HEALTHY' || (status?.status === 'ONLINE' && status.zaloConnected)
+          ? 'Khỏe'
+          : 'Mất kết nối';
+
+  const handleSaveSafety = async () => {
+    if (!props.onSaveSystemSettings) return;
+    setSafetyMsg(null);
+    setSafetyErr(null);
+    const clampedLimit = Math.min(300, Math.max(20, Math.round(dailySendLimit)));
+    const clampedDormant = Math.min(720, Math.max(1, Math.round(defaultDormantHours)));
+    const cleanedTemplates = templates
+      .map((t, idx) => ({
+        id: t.id.trim() || `qr-${idx + 1}`,
+        label: t.label.trim(),
+        body: t.body.trim(),
+      }))
+      .filter((t) => t.label.length > 0 && t.body.length > 0)
+      .slice(0, 10);
+
+    setSavingSafety(true);
+    try {
+      await props.onSaveSystemSettings({
+        dailySendLimit: clampedLimit,
+        defaultDormantHours: clampedDormant,
+        quickReplyTemplates:
+          cleanedTemplates.length > 0 ? cleanedTemplates : DEFAULT_QUICK_REPLY_TEMPLATES,
+      });
+      setDailySendLimit(clampedLimit);
+      setDefaultDormantHours(clampedDormant);
+      setSafetyMsg('Đã lưu hạn mức an toàn và mẫu câu trả lời nhanh.');
+    } catch (err) {
+      console.error('[save-safety-settings]', err);
+      setSafetyErr('Không lưu được cấu hình an toàn. Vui lòng thử lại.');
+    } finally {
+      setSavingSafety(false);
+    }
+  };
 
   return (
     <div className="space-y-6 text-sm">
@@ -93,6 +177,165 @@ export function SettingsSystemTab(props: SettingsSystemTabProps) {
           />
         </article>
       </section>
+
+      <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Sức khỏe tài khoản &amp; Hạn mức an toàn
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Kiểm soát số tin gửi ra mỗi ngày để bảo vệ tài khoản Zalo phụ, tự đặt lại lúc 00:00
+              giờ Việt Nam.
+            </p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-900">
+            Trạng thái: {healthStateLabel}
+          </span>
+        </div>
+
+        <div className="mt-4">
+          <div className="flex justify-between text-sm font-medium text-slate-800">
+            <span>Số tin nhắn đã gửi hôm nay</span>
+            <span>
+              {sentToday} / {limitToday} tin
+            </span>
+          </div>
+          <ProgressBar pct={healthPct} className={healthBarClass} />
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">Gửi thành công hôm nay</p>
+            <p className="mt-1 text-lg font-bold text-emerald-700">
+              {health?.sendSuccessToday ?? 0}
+            </p>
+          </div>
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">Gửi thất bại hôm nay</p>
+            <p className="mt-1 text-lg font-bold text-rose-700">{health?.sendFailedToday ?? 0}</p>
+          </div>
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">Số lần mất kết nối hôm nay</p>
+            <p className="mt-1 text-lg font-bold text-amber-800">{health?.disconnectsToday ?? 0}</p>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs text-slate-500">
+          Tin đến gần nhất: {formatRelativeTimeVi(health?.lastInboundAt ?? null)} · Tin đi gần nhất:{' '}
+          {formatRelativeTimeVi(health?.lastOutboundAt ?? null)}
+        </p>
+
+        {props.onSaveSystemSettings ? (
+          <div className="mt-5 space-y-4 border-t border-slate-200 pt-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-sm font-medium text-slate-800">
+                Giới hạn gửi tin mỗi ngày (20 – 300 tin)
+                <input
+                  type="number"
+                  min={20}
+                  max={300}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  value={dailySendLimit}
+                  onChange={(e) => setDailySendLimit(Number(e.target.value) || 20)}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium text-slate-800">
+                Ngưỡng cảnh báo nhóm im ắng (giờ)
+                <input
+                  type="number"
+                  min={1}
+                  max={720}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  value={defaultDormantHours}
+                  onChange={(e) => setDefaultDormantHours(Number(e.target.value) || 48)}
+                />
+              </label>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-slate-800">
+                  Mẫu câu trả lời nhanh (biến hỗ trợ: {'{awb}'}, {'{flightNumber}'}, {'{pieces}'})
+                </p>
+                {templates.length < 10 ? (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700"
+                    onClick={() =>
+                      setTemplates((prev) => [
+                        ...prev,
+                        { id: `qr-${Date.now()}`, label: 'Mẫu mới', body: '' },
+                      ])
+                    }
+                  >
+                    + Thêm mẫu câu
+                  </button>
+                ) : null}
+              </div>
+              <div className="mt-2 space-y-2.5">
+                {templates.map((tpl, idx) => (
+                  <div
+                    key={tpl.id}
+                    className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 md:grid-cols-[12rem_1fr_auto]"
+                  >
+                    <input
+                      aria-label={`Tên mẫu câu ${idx + 1}`}
+                      maxLength={80}
+                      placeholder="Tên nút mẫu"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                      value={tpl.label}
+                      onChange={(e) =>
+                        setTemplates((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, label: e.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <input
+                      aria-label={`Nội dung mẫu câu ${idx + 1}`}
+                      maxLength={500}
+                      placeholder="Nội dung gửi vào nhóm..."
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                      value={tpl.body}
+                      onChange={(e) =>
+                        setTemplates((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, body: e.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                    {templates.length > 1 ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-rose-300 px-2.5 py-1.5 text-xs font-semibold text-rose-700"
+                        onClick={() => setTemplates((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        Xóa
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={savingSafety}
+                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                onClick={() => void handleSaveSafety()}
+              >
+                {savingSafety ? 'Đang lưu...' : 'Lưu hạn mức & mẫu câu'}
+              </button>
+              {safetyMsg ? <span className="text-sm text-emerald-700">{safetyMsg}</span> : null}
+              {safetyErr ? <span className="text-sm text-rose-700">{safetyErr}</span> : null}
+            </div>
+          </div>
+        ) : null}
+      </article>
 
       <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-slate-900">Hạn mức đọc tin thông minh hằng ngày</h2>

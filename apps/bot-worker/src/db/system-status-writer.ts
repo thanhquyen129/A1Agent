@@ -1,3 +1,4 @@
+import { type BotHealth } from '@a1agent/shared';
 import { getEnv } from '../config/env.js';
 import { createLogger } from '../ops/logger.js';
 import { getDailyBudgetCircuitBreaker } from '../ai/circuit-breaker.js';
@@ -26,6 +27,7 @@ interface SystemStatusSnapshot {
   lastBackupAt?: string | null;
   lastBackupFileName?: string | null;
   lastBackupFolderUrl?: string | null;
+  health?: BotHealth;
 }
 
 export interface SystemStatusWriter {
@@ -35,6 +37,7 @@ export interface SystemStatusWriter {
   setOutboundCircuitOpen(open: boolean): Promise<void>;
   heartbeat(): Promise<void>;
   syncGeminiQuota(): Promise<void>;
+  syncHealth(health: BotHealth): Promise<void>;
   recordBackupResult(info: {
     at: string;
     fileName: string;
@@ -144,6 +147,10 @@ export function createSystemStatusWriter(opts?: {
         geminiDailyTokenLimit: env.GEMINI_MAX_DAILY_TOKENS,
         budgetCircuitOpen: usage.state === 'OPEN',
       });
+    },
+
+    async syncHealth(health: BotHealth): Promise<void> {
+      await apply({ health });
     },
 
     async recordBackupResult(info: {

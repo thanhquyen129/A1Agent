@@ -1,4 +1,4 @@
-import { DEFAULT_LSS_TEMPLATES } from '@a1agent/shared';
+import { BotHealthSchema, DEFAULT_LSS_TEMPLATES, type BotHealth } from '@a1agent/shared';
 import { createGeminiClient } from './ai/gemini-client.js';
 import { createGeminiQueue } from './ai/gemini-queue.js';
 import { getDailyBudgetCircuitBreaker } from './ai/circuit-breaker.js';
@@ -40,14 +40,17 @@ import {
 } from './ops/alertService.js';
 import { runShipmentsBackup } from './ops/backup-firestore.js';
 import { BotCommandListener, createFirestoreCommandChannel } from './ops/bot-command-listener.js';
+import { BroadcastWorker, createFirestoreBroadcastChannel } from './ops/broadcast-worker.js';
 import { installGracefulShutdown, installProcessFaultAlerts } from './ops/graceful-shutdown.js';
 import { startHealthServer } from './ops/healthServer.js';
 import { createLogger } from './ops/logger.js';
+import { QuickReplyWorker, createFirestoreQuickReplyChannel } from './ops/quick-reply-worker.js';
 import { MessageProcessor } from './pipeline/messageProcessor.js';
 import { getWorkerMetrics } from './pipeline/metrics.js';
 import { CronScheduler, parseCronSchedulesEnv } from './scheduler/cronScheduler.js';
 import { createGoogleApisDriveApi } from './storage/drive-apis.js';
 import { GoogleDriveVault, MockDriveVault, type DriveVault } from './storage/driveVault.js';
+import { AccountHealthTracker } from './zalo/account-health-tracker.js';
 import { createFirestoreCatalogStore, ZaloCatalogSyncService } from './zalo/catalog-sync.js';
 import { MockMessagingGateway } from './zalo/mock-gateway.js';
 import { OutboundCircuitBreaker } from './zalo/outbound-circuit-breaker.js';
@@ -214,9 +217,13 @@ async function wireInbound(params: {
   processor: MessageProcessor;
   groupsCache: MonitoredGroupsCache;
   statusWriter: SystemStatusWriter;
+  healthTracker?: AccountHealthTracker;
 }): Promise<void> {
-  const { gateway, commandHandler, processor, groupsCache, statusWriter } = params;
+  const { gateway, commandHandler, processor, groupsCache, statusWriter, healthTracker } = params;
   gateway.onMessage(async (msg) => {
+    if (healthTracker && groupsCache.isMonitored(msg.groupId)) {
+      void healthTracker.recordInbound(msg.groupId, msg.timestamp.toISOString());
+    }
     if (isCommandLike(msg.text)) {
       try {
         await commandHandler.handleInbound({
@@ -315,12 +322,60 @@ export async function bootstrapLive(
   const statusWriter = createFirestoreSystemStatusWriter(db);
   const drive = factories.createDriveVault();
 
+  let initialHealth: Partial<BotHealth> | undefined;
+  try {
+    const statusDoc = await db.collection('system_status').doc('zalo_bot').get();
+    const rawHealth = statusDoc.exists
+      ? (statusDoc.data() as Record<string, unknown> | undefined)?.['health']
+      : undefined;
+    const parsedHealth = BotHealthSchema.safeParse(rawHealth);
+    if (parsedHealth.success) {
+      initialHealth = parsedHealth.data;
+    }
+  } catch (err) {
+    log.debug({ err }, 'initial_health_hydrate_skipped');
+  }
+
+  let healthClose: (() => Promise<void>) | undefined;
+  let cron: CronScheduler | undefined;
+  let backupCron: CronScheduler | undefined;
+  const healthRef: { current?: AccountHealthTracker } = {};
+
+  const settingsCache = new BotSettingsCache({
+    source: createFirestoreBotSettingsSource(db),
+    fallbackDefaultReportGroupId: env.DEFAULT_REPORT_GROUP_ID,
+    fallbackCronSchedules: parseCronSchedulesEnv(env.CRON_DAILY_REPORT_SCHEDULES),
+    onChange: (nextSettings) => {
+      if (cron) {
+        cron.reschedule(settingsCache.getCronExpressions(), nextSettings.autoReportEnabled);
+      }
+      if (healthRef.current) {
+        void healthRef.current.syncNow();
+      }
+    },
+  });
+
+  const healthTracker = new AccountHealthTracker({
+    getDailySendLimit: () => settingsCache.getDailySendLimit(),
+    onHealthChange: (health) => statusWriter.syncHealth(health),
+    onUpdateGroupLastMessageAt: async (groupId, sentAtIso) => {
+      await db
+        .collection('monitored_groups')
+        .doc(groupId)
+        .set({ lastMessageAt: sentAtIso }, { merge: true });
+    },
+    initialHealth,
+  });
+  healthRef.current = healthTracker;
+  settingsCache.start();
+
   const outboundCb = new OutboundCircuitBreaker(5, 60_000);
   const sendQueue = new SendQueue({
     minJitterMs: env.ZALO_SEND_MIN_JITTER_MS,
     maxJitterMs: env.ZALO_SEND_MAX_JITTER_MS,
     maxPerMinute: env.ZALO_SEND_MAX_PER_MIN,
     isCircuitOpen: () => outboundCb.isOpen(),
+    quotaGuard: healthTracker,
   });
 
   const gateway =
@@ -345,22 +400,6 @@ export async function bootstrapLive(
       await statusWriter.syncGeminiQuota();
     },
   });
-
-  let healthClose: (() => Promise<void>) | undefined;
-  let cron: CronScheduler | undefined;
-  let backupCron: CronScheduler | undefined;
-
-  const settingsCache = new BotSettingsCache({
-    source: createFirestoreBotSettingsSource(db),
-    fallbackDefaultReportGroupId: env.DEFAULT_REPORT_GROUP_ID,
-    fallbackCronSchedules: parseCronSchedulesEnv(env.CRON_DAILY_REPORT_SCHEDULES),
-    onChange: (nextSettings) => {
-      if (cron) {
-        cron.reschedule(settingsCache.getCronExpressions(), nextSettings.autoReportEnabled);
-      }
-    },
-  });
-  settingsCache.start();
 
   const startedAt = Date.now();
   const commandHandler = new CommandHandler({
@@ -507,10 +546,41 @@ export async function bootstrapLive(
     },
   });
 
-  await wireInbound({ gateway, commandHandler, processor, groupsCache, statusWriter });
-  await gateway.initialize();
+  const broadcastWorker = new BroadcastWorker({
+    channel: createFirestoreBroadcastChannel(db),
+    groups: groupsCache,
+    gateway,
+    sendQueue,
+    getDefaultReportGroupId: () => settingsCache.getDefaultReportGroupId(),
+  });
+
+  const quickReplyWorker = new QuickReplyWorker({
+    channel: createFirestoreQuickReplyChannel(db),
+    groups: groupsCache,
+    gateway,
+    sendQueue,
+    getDefaultReportGroupId: () => settingsCache.getDefaultReportGroupId(),
+  });
+
+  await wireInbound({
+    gateway,
+    commandHandler,
+    processor,
+    groupsCache,
+    statusWriter,
+    healthTracker,
+  });
+  try {
+    await gateway.initialize();
+  } catch (err) {
+    await healthTracker.recordDisconnect();
+    throw err;
+  }
   await statusWriter.setOnline();
+  await healthTracker.setConnected(true);
   commandListener.start();
+  broadcastWorker.start();
+  quickReplyWorker.start();
   if (gateway.listJoinedGroups) {
     void catalogSync.syncGroups().catch((err: unknown) => {
       log.warn({ err }, 'initial_zalo_groups_sync_failed');
@@ -520,6 +590,8 @@ export async function bootstrapLive(
   const stop = async () => {
     processor.dispose();
     commandListener.stop();
+    broadcastWorker.stop();
+    quickReplyWorker.stop();
     settingsCache.stop();
     cron?.stop();
     backupCron?.stop();
@@ -537,6 +609,8 @@ export async function bootstrapLive(
       log.info('stop_accepting_inbound');
       processor.dispose();
       commandListener.stop();
+      broadcastWorker.stop();
+      quickReplyWorker.stop();
       settingsCache.stop();
       cron?.stop();
       backupCron?.stop();

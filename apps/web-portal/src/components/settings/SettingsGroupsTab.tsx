@@ -1,6 +1,9 @@
 import {
   formatBotCommandErrorVi,
+  formatRelativeTimeVi,
+  isGroupDormant,
   suggestExcelShortName,
+  type AllowedUser,
   type BotCommandSlot,
   type BotRuntimeSettings,
   type MonitoredGroup,
@@ -15,6 +18,8 @@ interface SettingsGroupsTabProps {
   botStatus: SystemStatus | null;
   catalog: ZaloGroupsCatalog | null;
   monitoredGroups: MonitoredGroup[];
+  allowedUsers?: AllowedUser[];
+  defaultDormantHours?: number;
   settings: BotRuntimeSettings;
   syncCommandSlot?: BotCommandSlot | undefined;
   testReportCommandSlot?: BotCommandSlot | undefined;
@@ -34,8 +39,14 @@ interface SettingsGroupsTabProps {
     shortName: string,
   ) => Promise<void>;
   onSaveGroupShortName: (group: MonitoredGroup, shortName: string) => Promise<void>;
+  onSaveGroupMeta?: (
+    group: MonitoredGroup,
+    patch: { tags: string[]; operationalNote: string; assignedStaffEmails: string[] },
+  ) => Promise<void>;
   onOpenQrTab: () => void;
 }
+
+const PRESET_PARTNER_TAGS = ['Ưu tiên', 'Đại lý lớn', 'Nội bộ'];
 
 type GroupFilter = 'all' | 'active' | 'inactive';
 
@@ -58,6 +69,14 @@ export function SettingsGroupsTab(props: SettingsGroupsTabProps) {
   const [filterMode, setFilterMode] = useState<GroupFilter>('all');
   const [shortNames, setShortNames] = useState<Record<string, string>>({});
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null);
+  const [draftTags, setDraftTags] = useState<Record<string, string[]>>({});
+  const [tagInput, setTagInput] = useState<Record<string, string>>({});
+  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [draftAssignees, setDraftAssignees] = useState<Record<string, string[]>>({});
+  const [savedMetaGroupId, setSavedMetaGroupId] = useState<string | null>(null);
+
+  const defaultDormantHours = props.defaultDormantHours ?? 48;
+  const assignableUsers = props.allowedUsers ?? [];
 
   useEffect(() => {
     setReportGroupId(props.settings.defaultReportGroupId ?? '');
@@ -340,6 +359,32 @@ export function SettingsGroupsTab(props: SettingsGroupsTabProps) {
               const active = Boolean(mg && mg.active && mg.enabled);
               const shortVal = getShortNameValue(g.groupId, g.name);
               const previewFile = `LSS_${suggestExcelShortName(shortVal)}_${todayPreview}.xlsx`;
+              const dormant = Boolean(active && mg && isGroupDormant(mg, defaultDormantHours));
+              const currentTags = draftTags[g.groupId] ?? mg?.tags ?? [];
+              const currentNote = draftNotes[g.groupId] ?? mg?.operationalNote ?? '';
+              const currentAssignees = draftAssignees[g.groupId] ?? mg?.assignedStaffEmails ?? [];
+
+              const addTagForGroup = (tagValue: string) => {
+                const clean = tagValue.trim().slice(0, 32);
+                if (!clean || currentTags.includes(clean) || currentTags.length >= 5) return;
+                setDraftTags((prev) => ({ ...prev, [g.groupId]: [...currentTags, clean] }));
+                setTagInput((prev) => ({ ...prev, [g.groupId]: '' }));
+              };
+
+              const removeTagForGroup = (tagValue: string) => {
+                setDraftTags((prev) => ({
+                  ...prev,
+                  [g.groupId]: currentTags.filter((t) => t !== tagValue),
+                }));
+              };
+
+              const toggleAssignee = (email: string) => {
+                const normalized = email.trim().toLowerCase();
+                const next = currentAssignees.includes(normalized)
+                  ? currentAssignees.filter((e) => e !== normalized)
+                  : [...currentAssignees, normalized];
+                setDraftAssignees((prev) => ({ ...prev, [g.groupId]: next }));
+              };
 
               return (
                 <li key={g.groupId} className="space-y-3 py-4">
@@ -347,13 +392,33 @@ export function SettingsGroupsTab(props: SettingsGroupsTabProps) {
                     <div className="flex items-center gap-3">
                       <GroupAvatar name={g.name} avatarUrl={g.avatarUrl} />
                       <div>
-                        <p className="font-semibold text-slate-900">{g.name}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-slate-900">{g.name}</p>
+                          {(mg?.tags ?? []).map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
                         <p className="text-sm text-slate-500">
                           {g.memberCount > 0
                             ? `${g.memberCount} thành viên`
                             : active
                               ? 'Đang bật theo dõi'
                               : 'Chưa theo dõi'}
+                          {active && mg ? (
+                            <span
+                              className={`ml-2 ${dormant ? 'font-semibold text-amber-800' : 'text-slate-500'}`}
+                            >
+                              ·{' '}
+                              {dormant
+                                ? `Cảnh báo: ${formatRelativeTimeVi(mg.lastMessageAt)} chưa có tin mới`
+                                : `Tin nhắn gần nhất: ${formatRelativeTimeVi(mg.lastMessageAt)}`}
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                     </div>
@@ -375,36 +440,167 @@ export function SettingsGroupsTab(props: SettingsGroupsTabProps) {
                   </div>
 
                   {active && mg ? (
-                    <div className="ml-12 flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-3">
-                      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-                        Tên gọn trên file Excel
-                        <input
-                          className="w-56 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                          value={shortVal}
-                          onChange={(e) =>
-                            setShortNames((prev) => ({ ...prev, [g.groupId]: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        disabled={busyGroupId === g.groupId}
-                        className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                        onClick={() => {
-                          setBusyGroupId(g.groupId);
-                          const normalized = suggestExcelShortName(shortVal);
-                          setShortNames((prev) => ({ ...prev, [g.groupId]: normalized }));
-                          void props
-                            .onSaveGroupShortName(mg, normalized)
-                            .finally(() => setBusyGroupId(null));
-                        }}
-                      >
-                        Lưu tên gọn
-                      </button>
-                      <span className="text-sm text-slate-600">
-                        Tên file xem trước:{' '}
-                        <strong className="text-slate-900">{previewFile}</strong>
-                      </span>
+                    <div className="ml-12 space-y-3 rounded-lg bg-slate-50 p-3.5">
+                      <div className="flex flex-wrap items-end gap-3">
+                        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+                          Tên gọn trên file Excel
+                          <input
+                            className="w-56 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            value={shortVal}
+                            onChange={(e) =>
+                              setShortNames((prev) => ({ ...prev, [g.groupId]: e.target.value }))
+                            }
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={busyGroupId === g.groupId}
+                          className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                          onClick={() => {
+                            setBusyGroupId(g.groupId);
+                            const normalized = suggestExcelShortName(shortVal);
+                            setShortNames((prev) => ({ ...prev, [g.groupId]: normalized }));
+                            void props
+                              .onSaveGroupShortName(mg, normalized)
+                              .finally(() => setBusyGroupId(null));
+                          }}
+                        >
+                          Lưu tên gọn
+                        </button>
+                        <span className="text-sm text-slate-600">
+                          Tên file xem trước:{' '}
+                          <strong className="text-slate-900">{previewFile}</strong>
+                        </span>
+                      </div>
+
+                      {props.onSaveGroupMeta ? (
+                        <div className="space-y-3 border-t border-slate-200 pt-3">
+                          <div>
+                            <p className="text-sm font-medium text-slate-700">
+                              Nhãn phân loại đối tác (tối đa 5 nhãn)
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              {currentTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-900"
+                                >
+                                  {tag}
+                                  <button
+                                    type="button"
+                                    aria-label={`Xóa nhãn ${tag}`}
+                                    className="ml-0.5 text-sky-700 hover:text-rose-700"
+                                    onClick={() => removeTagForGroup(tag)}
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              ))}
+                              {PRESET_PARTNER_TAGS.filter((p) => !currentTags.includes(p)).map(
+                                (preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    className="rounded-full border border-dashed border-slate-400 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                    onClick={() => addTagForGroup(preset)}
+                                  >
+                                    + {preset}
+                                  </button>
+                                ),
+                              )}
+                              <input
+                                placeholder="Thêm nhãn..."
+                                maxLength={32}
+                                className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                                value={tagInput[g.groupId] ?? ''}
+                                onChange={(e) =>
+                                  setTagInput((prev) => ({ ...prev, [g.groupId]: e.target.value }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    addTagForGroup(tagInput[g.groupId] ?? '');
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+                                onClick={() => addTagForGroup(tagInput[g.groupId] ?? '')}
+                              >
+                                Thêm
+                              </button>
+                            </div>
+                          </div>
+
+                          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+                            Ghi chú vận hành (tối đa 300 ký tự)
+                            <input
+                              maxLength={300}
+                              placeholder="Ví dụ: Hàng gấp ưu tiên chốt trước 17:30..."
+                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-normal"
+                              value={currentNote}
+                              onChange={(e) =>
+                                setDraftNotes((prev) => ({ ...prev, [g.groupId]: e.target.value }))
+                              }
+                            />
+                          </label>
+
+                          {assignableUsers.length > 0 ? (
+                            <div>
+                              <p className="text-sm font-medium text-slate-700">
+                                Nhân sự phụ trách (bỏ trống = tất cả nhân viên đều xem được)
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap gap-3">
+                                {assignableUsers.map((u) => {
+                                  const checked = currentAssignees.includes(u.email.toLowerCase());
+                                  return (
+                                    <label
+                                      key={u.email}
+                                      className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-800"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        className="h-4 w-4"
+                                        checked={checked}
+                                        onChange={() => toggleAssignee(u.email)}
+                                      />
+                                      {u.displayName || u.email}
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          <div className="flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              disabled={busyGroupId === g.groupId}
+                              className="rounded-lg bg-sky-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                              onClick={() => {
+                                setBusyGroupId(g.groupId);
+                                setSavedMetaGroupId(null);
+                                void props
+                                  .onSaveGroupMeta?.(mg, {
+                                    tags: currentTags,
+                                    operationalNote: currentNote.trim(),
+                                    assignedStaffEmails: currentAssignees,
+                                  })
+                                  .then(() => setSavedMetaGroupId(g.groupId))
+                                  .finally(() => setBusyGroupId(null));
+                              }}
+                            >
+                              Lưu thông tin nhóm
+                            </button>
+                            {savedMetaGroupId === g.groupId ? (
+                              <span className="text-sm font-medium text-emerald-700">
+                                Đã lưu phân loại &amp; nhân sự phụ trách.
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </li>

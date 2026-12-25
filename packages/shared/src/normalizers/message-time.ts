@@ -143,3 +143,41 @@ export function compareShipmentsByFlightDateThenSentDesc(
   if (timeDiff !== 0) return timeDiff;
   return a.awbNumber.localeCompare(b.awbNumber);
 }
+
+/**
+ * CR-04: True when a shipment departs within the next `windowHours` (Asia/Ho_Chi_Minh)
+ * and has not been confirmed (`OK`) or cancelled (`CANCELLED`).
+ */
+export function isUpcomingUnconfirmedFlight(
+  shipment: { flightDate: string; flightTime: string; status: string },
+  now = new Date(),
+  windowHours = 3,
+): boolean {
+  if (shipment.status === 'OK' || shipment.status === 'CANCELLED') return false;
+  const timeMatch = shipment.flightTime.trim().match(/^(\d{1,2})[:hH](\d{2})$/);
+  if (!timeMatch?.[1] || !timeMatch[2]) return false;
+  const hour = Number.parseInt(timeMatch[1], 10);
+  const minute = Number.parseInt(timeMatch[2], 10);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
+  const depIso = `${shipment.flightDate}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+07:00`;
+  const depMs = Date.parse(depIso);
+  if (Number.isNaN(depMs)) return false;
+  const diffMs = depMs - now.getTime();
+  return diffMs >= 0 && diffMs <= windowHours * 60 * 60 * 1000;
+}
+
+/**
+ * CR-04: Human-friendly Vietnamese relative elapsed time (e.g. `15 phút trước`, `3 ngày trước`).
+ */
+export function formatRelativeTimeVi(iso: string | null | undefined, nowMs = Date.now()): string {
+  const d = parseValidDate(iso);
+  if (!d) return 'Chưa có tin';
+  const diffSec = Math.max(0, Math.floor((nowMs - d.getTime()) / 1000));
+  if (diffSec < 60) return 'Vừa xong';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} phút trước`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours} giờ trước`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays} ngày trước`;
+}

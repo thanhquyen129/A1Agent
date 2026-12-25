@@ -135,6 +135,9 @@ export function formatBotCommandErrorVi(rawError: string | null | undefined): st
   if (/PERMISSION_DENIED|UNAUTHENTICATED/i.test(trimmed)) {
     return 'Thiếu quyền truy cập dịch vụ dữ liệu — vui lòng báo kỹ thuật kiểm tra.';
   }
+  if (/ZALO_DAILY_QUOTA_EXCEEDED/i.test(trimmed)) {
+    return 'Đã đạt hạn mức gửi tin an toàn hôm nay — tự động mở lại vào 00:00 ngày mai.';
+  }
   if (/ZALO_SEND_CIRCUIT_OPEN|Zalo API not initialized|ZALO_SEND_FILE_EMPTY/i.test(trimmed)) {
     return 'Kết nối Zalo tạm gián đoạn — vui lòng kiểm tra trạng thái bot và thử lại sau.';
   }

@@ -135,6 +135,33 @@ if (
   fail('shipments must allow staff create with isValidManualShipment()');
 }
 
+// CR-04 checks: broadcast_jobs, quick_reply_requests, dailySendLimit bounds
+const bcBlock = rules.match(/match \/broadcast_jobs\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+if (
+  !bcBlock ||
+  !/allow read:\s*if isAdmin\(\)/.test(bcBlock[0]) ||
+  !/isValidBroadcastJobCreate\(\)/.test(bcBlock[0]) ||
+  !/allow update,\s*delete:\s*if false/.test(bcBlock[0])
+) {
+  fail(
+    'broadcast_jobs must require admin read/create with isValidBroadcastJobCreate() and lock client update/delete',
+  );
+}
+const qrBlock = rules.match(/match \/quick_reply_requests\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+if (
+  !qrBlock ||
+  !/allow read:\s*if isStaff\(\)/.test(qrBlock[0]) ||
+  !/isValidQuickReplyCreate\(\)/.test(qrBlock[0]) ||
+  !/allow update,\s*delete:\s*if false/.test(qrBlock[0])
+) {
+  fail(
+    'quick_reply_requests must require staff read/create with isValidQuickReplyCreate() and lock client update/delete',
+  );
+}
+if (!rules.includes('dailySendLimit >= 20') || !rules.includes('dailySendLimit <= 300')) {
+  fail('bot_settings must enforce 20 <= dailySendLimit <= 300');
+}
+
 // Indexes JSON parse + required composite shapes
 let indexes;
 try {

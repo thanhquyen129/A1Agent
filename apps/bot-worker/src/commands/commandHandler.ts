@@ -9,7 +9,7 @@ import { type IShipmentRepository, type ShipmentDoc } from '../db/types.js';
 import { type MonitoredGroupsCache } from '../db/monitored-groups-cache.js';
 import { type AllowedCommandSendersCache } from '../db/allowed-command-senders-cache.js';
 import { type IMessagingGateway } from '../zalo/types.js';
-import { type SendQueue } from '../zalo/send-queue.js';
+import { type SendEnqueueOptions, type SendQueue } from '../zalo/send-queue.js';
 import { isCommandLike, parseCommand, type ParsedCommand } from './commandParser.js';
 
 const log = createLogger('command-handler');
@@ -223,6 +223,7 @@ export class CommandHandler {
       groups,
       replyGroupId: replyFallback ?? groups[0]?.groupId ?? '',
       perGroupRecipient: true,
+      priority: 'scheduled_report',
     });
   }
 
@@ -247,9 +248,15 @@ export class CommandHandler {
     groups: MonitoredGroup[];
     replyGroupId: string;
     perGroupRecipient?: boolean;
+    priority?: SendEnqueueOptions['priority'];
   }): Promise<void> {
+    const sendOpts: SendEnqueueOptions = params.priority ? { priority: params.priority } : {};
     if (params.groups.length === 0) {
-      await this.enqueueText(params.replyGroupId, 'Không có nhóm Zalo nào đang được theo dõi.');
+      await this.enqueueText(
+        params.replyGroupId,
+        'Không có nhóm Zalo nào đang được theo dõi.',
+        sendOpts,
+      );
       return;
     }
 
@@ -287,8 +294,8 @@ export class CommandHandler {
       const target = params.perGroupRecipient
         ? recipientFor(g, this.resolveDefaultReportGroupId())
         : params.replyGroupId;
-      await this.enqueueText(target, msg);
-      await this.enqueueFile(target, exported.filename, Buffer.from(exported.buffer));
+      await this.enqueueText(target, msg, sendOpts);
+      await this.enqueueFile(target, exported.filename, Buffer.from(exported.buffer), sendOpts);
     }
 
     if (consolidatedGroups.length > 1 && !params.perGroupRecipient) {
@@ -297,7 +304,12 @@ export class CommandHandler {
         filenameDateIso: params.toIso,
         groups: consolidatedGroups,
       });
-      await this.enqueueFile(params.replyGroupId, multi.filename, Buffer.from(multi.buffer));
+      await this.enqueueFile(
+        params.replyGroupId,
+        multi.filename,
+        Buffer.from(multi.buffer),
+        sendOpts,
+      );
     }
 
     if (params.perGroupRecipient && params.replyGroupId) {
@@ -305,20 +317,33 @@ export class CommandHandler {
         lines.length > 0
           ? `[LSS LOGISTICS] Tổng kết bảng kê ${params.label}:\n${lines.join('\n')}`
           : `[LSS LOGISTICS] Tổng kết bảng kê ${params.label}: không có phát sinh.`;
-      await this.enqueueText(params.replyGroupId, overview);
+      await this.enqueueText(params.replyGroupId, overview, sendOpts);
     }
 
     if (consolidatedGroups.length === 0 && !params.perGroupRecipient) {
-      await this.enqueueText(params.replyGroupId, `Không có vận đơn trong khoảng ${params.label}.`);
+      await this.enqueueText(
+        params.replyGroupId,
+        `Không có vận đơn trong khoảng ${params.label}.`,
+        sendOpts,
+      );
     }
   }
 
-  private async enqueueText(groupId: string, text: string): Promise<void> {
+  private async enqueueText(
+    groupId: string,
+    text: string,
+    options: SendEnqueueOptions = {},
+  ): Promise<void> {
     if (!groupId) return;
-    await this.deps.sendQueue.enqueue(() => this.deps.gateway.sendMessage(groupId, text));
+    await this.deps.sendQueue.enqueue(() => this.deps.gateway.sendMessage(groupId, text), options);
   }
 
-  private async enqueueFile(groupId: string, filename: string, data: Buffer): Promise<void> {
+  private async enqueueFile(
+    groupId: string,
+    filename: string,
+    data: Buffer,
+    options: SendEnqueueOptions = {},
+  ): Promise<void> {
     if (!groupId) return;
     const sendFile = this.deps.gateway.sendFile;
     if (!sendFile) {
@@ -326,11 +351,13 @@ export class CommandHandler {
       await this.enqueueText(
         groupId,
         `File Excel sẵn sàng: ${filename} (${data.byteLength} bytes).`,
+        options,
       );
       return;
     }
-    await this.deps.sendQueue.enqueue(() =>
-      sendFile.call(this.deps.gateway, groupId, filename, data),
+    await this.deps.sendQueue.enqueue(
+      () => sendFile.call(this.deps.gateway, groupId, filename, data),
+      options,
     );
   }
 }

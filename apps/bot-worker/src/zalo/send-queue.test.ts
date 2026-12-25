@@ -69,4 +69,46 @@ describe('SendQueue', () => {
       }),
     ).rejects.toThrow('send boom');
   });
+
+  it('enforces DailyQuotaGuard, records success/failure, and supports per-job jitter override', async () => {
+    let blocked = false;
+    const sleep = vi.fn(async () => undefined);
+    const recordSuccess = vi.fn(async () => undefined);
+    const recordFailure = vi.fn(async () => undefined);
+    const q = new SendQueue({
+      minJitterMs: 10,
+      maxJitterMs: 10,
+      maxPerMinute: 100,
+      isCircuitOpen: () => false,
+      quotaGuard: {
+        canSend: (opts) =>
+          !blocked || opts?.priority === 'scheduled_report'
+            ? { allowed: true }
+            : { allowed: false, reason: 'ZALO_DAILY_QUOTA_EXCEEDED' },
+        recordSuccess,
+        recordFailure,
+      },
+      sleep,
+      now: () => 0,
+    });
+
+    await expect(
+      q.enqueue(async () => 'bc-ok', { minJitterMs: 3000, maxJitterMs: 3000 }),
+    ).resolves.toBe('bc-ok');
+    expect(sleep).toHaveBeenCalledWith(3000);
+    expect(recordSuccess).toHaveBeenCalledTimes(1);
+
+    await expect(
+      q.enqueue(async () => {
+        throw new Error('fail');
+      }),
+    ).rejects.toThrow('fail');
+    expect(recordFailure).toHaveBeenCalledTimes(1);
+
+    blocked = true;
+    await expect(q.enqueue(async () => 'blocked')).rejects.toThrow('ZALO_DAILY_QUOTA_EXCEEDED');
+    await expect(
+      q.enqueue(async () => 'report-ok', { priority: 'scheduled_report' }),
+    ).resolves.toBe('report-ok');
+  });
 });

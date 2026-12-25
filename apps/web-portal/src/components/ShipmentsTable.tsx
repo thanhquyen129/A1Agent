@@ -16,6 +16,7 @@ interface ShipmentsTableProps {
   onEdit: (row: ShipmentRecord) => void;
   onViewRaw: (row: ShipmentRecord) => void;
   onConfirmOk?: (row: ShipmentRecord) => Promise<void>;
+  onQuickReply?: (row: ShipmentRecord) => void;
   confirmingId?: string | null;
 }
 
@@ -25,6 +26,7 @@ export function ShipmentsTable({
   onEdit,
   onViewRaw,
   onConfirmOk,
+  onQuickReply,
   confirmingId,
 }: ShipmentsTableProps) {
   if (rows.length === 0) {
@@ -121,6 +123,15 @@ export function ShipmentsTable({
                     >
                       Sửa
                     </button>
+                    {onQuickReply ? (
+                      <button
+                        type="button"
+                        className="rounded-lg border border-sky-700 bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-900 hover:bg-sky-100"
+                        onClick={() => onQuickReply(row)}
+                      >
+                        Nhắn nhóm
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"

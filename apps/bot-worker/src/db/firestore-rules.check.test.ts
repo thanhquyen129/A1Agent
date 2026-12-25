@@ -154,4 +154,30 @@ describe('firestore.rules & firestore.indexes.json security policy', () => {
     expect(shipments![0]).toMatch(/allow create:\s*if isStaff\(\) && isValidManualShipment\(\)/);
     expect(rules).toContain("'sourceMessageSentAt'");
   });
+
+  it('CR-04: enforces broadcast_jobs, quick_reply_requests, dailySendLimit bounds & monitored_groups partner metadata', () => {
+    const bc = rules.match(/match \/broadcast_jobs\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(bc).toBeTruthy();
+    expect(bc![0]).toMatch(/allow read:\s*if isAdmin\(\)/);
+    expect(bc![0]).toMatch(/allow create:\s*if isAdmin\(\) && isValidBroadcastJobCreate\(\)/);
+    expect(bc![0]).toMatch(/allow update, delete:\s*if false/);
+    expect(rules).toMatch(/targetGroupIds\.size\(\) <= 30/);
+    expect(rules).toMatch(/createdBy == request\.auth\.token\.email/);
+
+    const qr = rules.match(/match \/quick_reply_requests\/\{[^}]+\}[\s\S]*?\n\s*\}/);
+    expect(qr).toBeTruthy();
+    expect(qr![0]).toMatch(/allow read:\s*if isStaff\(\)/);
+    expect(qr![0]).toMatch(/allow create:\s*if isStaff\(\) && isValidQuickReplyCreate\(\)/);
+    expect(qr![0]).toMatch(/allow update, delete:\s*if false/);
+    expect(rules).toMatch(/requestedBy == request\.auth\.token\.email/);
+    expect(rules).toMatch(/message\.size\(\) <= 500/);
+
+    expect(rules).toMatch(/dailySendLimit >= 20/);
+    expect(rules).toMatch(/dailySendLimit <= 300/);
+    expect(rules).toContain("'tags'");
+    expect(rules).toContain("'operationalNote'");
+    expect(rules).toContain("'assignedStaffEmails'");
+    expect(rules).toContain("'broadcast_job'");
+    expect(rules).toContain("'quick_reply'");
+  });
 });

@@ -96,6 +96,20 @@ export function createFirestoreGroupsSource(db: {
             cutoffTime: String(data['cutoffTime'] ?? '18:00'),
             reportRecipientGroupId: String(data['reportRecipientGroupId'] ?? ''),
             notes: typeof data['notes'] === 'string' ? data['notes'] : undefined,
+            tags: Array.isArray(data['tags']) ? (data['tags'] as string[]) : undefined,
+            operationalNote:
+              typeof data['operationalNote'] === 'string' ? data['operationalNote'] : undefined,
+            assignedStaffEmails: Array.isArray(data['assignedStaffEmails'])
+              ? (data['assignedStaffEmails'] as string[])
+              : undefined,
+            lastMessageAt:
+              typeof data['lastMessageAt'] === 'string' || data['lastMessageAt'] === null
+                ? (data['lastMessageAt'] as string | null)
+                : undefined,
+            dormantThresholdHours:
+              typeof data['dormantThresholdHours'] === 'number'
+                ? data['dormantThresholdHours']
+                : undefined,
           } satisfies MonitoredGroup;
         });
         onNext(groups);

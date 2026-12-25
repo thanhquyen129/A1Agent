@@ -97,11 +97,18 @@ export class BotSettingsCache {
     return {
       ...this.current,
       reportSchedules: [...this.current.reportSchedules],
+      ...(this.current.quickReplyTemplates
+        ? { quickReplyTemplates: this.current.quickReplyTemplates.map((t) => ({ ...t })) }
+        : {}),
     };
   }
 
   getDefaultReportGroupId(): string | undefined {
     return this.current.defaultReportGroupId || undefined;
+  }
+
+  getDailySendLimit(): number {
+    return this.current.dailySendLimit ?? 150;
   }
 
   getCronExpressions(): string[] {

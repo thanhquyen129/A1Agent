@@ -16,7 +16,9 @@ export {
   compareShipmentsByFlightDateThenSentDesc,
   formatDateTimeFullVi,
   formatExcelSentAtVi,
+  formatRelativeTimeVi,
   formatSentAtForTableVi,
+  isUpcomingUnconfirmedFlight,
   resolveShipmentSentAtIso,
   toIsoTimestamp,
 } from './message-time.js';

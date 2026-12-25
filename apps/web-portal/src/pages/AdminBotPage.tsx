@@ -6,7 +6,9 @@ import {
   type BotCommandName,
   type BotCommandRequest,
   type BotRuntimeSettings,
+  type BroadcastJob,
   type MonitoredGroup,
+  type QuickReplyTemplate,
   type SystemStatus,
   type UserRole,
   type ZaloContactsCatalog,
@@ -14,6 +16,7 @@ import {
 } from '@a1agent/shared';
 import { useCallback, useEffect, useState } from 'react';
 
+import { SettingsBroadcastTab } from '../components/settings/SettingsBroadcastTab.js';
 import { SettingsGroupsTab } from '../components/settings/SettingsGroupsTab.js';
 import { SettingsSendersTab } from '../components/settings/SettingsSendersTab.js';
 import { SettingsSystemTab } from '../components/settings/SettingsSystemTab.js';
@@ -22,6 +25,7 @@ import { useCooldown } from '../components/settings/useCooldown.js';
 import { TemplateManager } from '../components/TemplateManager.js';
 import { todayIsoInHcm } from '../lib/dates.js';
 import { type PortalUser } from '../services/authService.js';
+import { createBroadcastJob, subscribeBroadcastJobs } from '../services/cr04Service.js';
 import {
   listAllowedCommandSenders,
   listAllowedUsers,
@@ -44,7 +48,7 @@ import {
   upsertMonitoredGroup,
 } from '../services/shipmentService.js';
 
-export type SettingsTabKey = 'groups' | 'users' | 'senders' | 'templates' | 'system';
+export type SettingsTabKey = 'groups' | 'users' | 'senders' | 'templates' | 'system' | 'broadcast';
 
 interface AdminBotPageProps {
   user: PortalUser;
@@ -58,6 +62,7 @@ const TABS: Array<{ key: SettingsTabKey; label: string }> = [
   { key: 'senders', label: '3. Người gõ lệnh Zalo' },
   { key: 'templates', label: '4. Mẫu tin báo hàng' },
   { key: 'system', label: '5. Hệ thống & An toàn dữ liệu' },
+  { key: 'broadcast', label: '6. Thông báo đối tác' },
 ];
 
 const DEFAULT_SETTINGS: BotRuntimeSettings = {
@@ -77,6 +82,7 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
   const [monitoredGroups, setMonitoredGroups] = useState<MonitoredGroup[]>([]);
   const [allowedUsers, setAllowedUsers] = useState<AllowedUser[]>([]);
   const [allowedSenders, setAllowedSenders] = useState<AllowedCommandSender[]>([]);
+  const [broadcastJobs, setBroadcastJobs] = useState<BroadcastJob[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const [auditDate, setAuditDate] = useState(todayIsoInHcm());
@@ -92,6 +98,7 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
       subscribeZaloContactsCatalog(setContactsCatalog, setError),
       subscribeBotRuntimeSettings(setSettings, setError),
       subscribeBotCommands(setCommands, setError),
+      subscribeBroadcastJobs(setBroadcastJobs, setError),
     ];
     return () => {
       for (const u of unsubs) u();
@@ -185,6 +192,40 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
     setMonitoredGroups((prev) => prev.map((x) => (x.groupId === next.groupId ? next : x)));
   };
 
+  const handleSaveGroupMeta = async (
+    group: MonitoredGroup,
+    patch: { tags: string[]; operationalNote: string; assignedStaffEmails: string[] },
+  ) => {
+    const next: MonitoredGroup = {
+      ...group,
+      tags: patch.tags,
+      operationalNote: patch.operationalNote,
+      assignedStaffEmails: patch.assignedStaffEmails,
+    };
+    await upsertMonitoredGroup(next, user.email);
+    setMonitoredGroups((prev) => prev.map((x) => (x.groupId === next.groupId ? next : x)));
+  };
+
+  const handleSaveSystemSettings = async (patch: {
+    dailySendLimit: number;
+    defaultDormantHours: number;
+    quickReplyTemplates: QuickReplyTemplate[];
+  }) => {
+    const saved = await saveBotRuntimeSettings(
+      {
+        defaultReportGroupId: settings.defaultReportGroupId,
+        defaultReportGroupName: settings.defaultReportGroupName,
+        autoReportEnabled: settings.autoReportEnabled,
+        reportSchedules: settings.reportSchedules,
+        dailySendLimit: patch.dailySendLimit,
+        defaultDormantHours: patch.defaultDormantHours,
+        quickReplyTemplates: patch.quickReplyTemplates,
+      },
+      user.email,
+    );
+    setSettings(saved);
+  };
+
   const handleSaveUser = async (input: { email: string; role: UserRole; displayName: string }) => {
     const saved = await saveAllowedUser(input, user.email);
     setAllowedUsers((prev) => {
@@ -269,6 +310,8 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
           botStatus={status}
           catalog={groupsCatalog}
           monitoredGroups={monitoredGroups}
+          allowedUsers={allowedUsers}
+          defaultDormantHours={settings.defaultDormantHours ?? 48}
           settings={settings}
           syncCommandSlot={commands.syncGroups}
           testReportCommandSlot={commands.sendTestReport}
@@ -277,11 +320,20 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
           onSyncGroups={() => dispatchCommand('syncGroups')}
           onSendTestReport={() => dispatchCommand('sendTestReport')}
           onSaveSettings={async (input) => {
-            const saved = await saveBotRuntimeSettings(input, user.email);
+            const saved = await saveBotRuntimeSettings(
+              {
+                ...input,
+                dailySendLimit: settings.dailySendLimit,
+                defaultDormantHours: settings.defaultDormantHours,
+                quickReplyTemplates: settings.quickReplyTemplates,
+              },
+              user.email,
+            );
             setSettings(saved);
           }}
           onToggleGroup={handleToggleGroup}
           onSaveGroupShortName={handleSaveGroupShortName}
+          onSaveGroupMeta={handleSaveGroupMeta}
           onOpenQrTab={() => setActiveTab('system')}
         />
       ) : null}
@@ -316,6 +368,7 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
       {activeTab === 'system' ? (
         <SettingsSystemTab
           status={status}
+          settings={settings}
           backupCommandSlot={commands.runBackupNow}
           telegramCommandSlot={commands.sendTestTelegram}
           backupCooldownSec={remainingFor('runBackupNow')}
@@ -327,6 +380,19 @@ export default function AdminBotPage({ user, onBack, initialTab = 'groups' }: Ad
           onReloadAuditLogs={() => void loadAudit(auditDate)}
           onRunBackupNow={() => dispatchCommand('runBackupNow')}
           onSendTestTelegram={() => dispatchCommand('sendTestTelegram')}
+          onSaveSystemSettings={handleSaveSystemSettings}
+        />
+      ) : null}
+
+      {activeTab === 'broadcast' ? (
+        <SettingsBroadcastTab
+          monitoredGroups={monitoredGroups}
+          settings={settings}
+          botStatus={status}
+          jobs={broadcastJobs}
+          onCreateBroadcast={async (input) => {
+            await createBroadcastJob(input, user.email);
+          }}
         />
       ) : null}
     </div>

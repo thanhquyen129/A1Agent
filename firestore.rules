@@ -50,7 +50,7 @@ service cloud.firestore {
         && request.resource.data.entityType is string
         && request.resource.data.entityType in [
           'shipment', 'message_template', 'monitored_group', 'allowed_user',
-          'command_sender', 'bot_settings', 'other'
+          'command_sender', 'bot_settings', 'broadcast_job', 'quick_reply', 'other'
         ]
         && request.resource.data.entityId is string
         && request.resource.data.entityId.size() > 0
@@ -75,11 +75,13 @@ service cloud.firestore {
         && request.resource.data.lastRequestedAt.size() <= 64;
     }
 
-    // CR-03: dynamic bot runtime settings (`system_config/bot_settings`).
+    // CR-03 + CR-04: dynamic bot runtime settings (`system_config/bot_settings`).
     function isValidBotSettings() {
       return request.resource.data.keys().hasOnly([
           'defaultReportGroupId', 'defaultReportGroupName',
-          'autoReportEnabled', 'reportSchedules', 'updatedAt', 'updatedBy'
+          'autoReportEnabled', 'reportSchedules',
+          'dailySendLimit', 'defaultDormantHours', 'quickReplyTemplates',
+          'updatedAt', 'updatedBy'
         ])
         && request.resource.data.autoReportEnabled is bool
         && request.resource.data.reportSchedules is list
@@ -95,7 +97,67 @@ service cloud.firestore {
           || request.resource.data.defaultReportGroupId is string)
         && (!('defaultReportGroupName' in request.resource.data)
           || request.resource.data.defaultReportGroupName == null
-          || request.resource.data.defaultReportGroupName is string);
+          || request.resource.data.defaultReportGroupName is string)
+        && (!('dailySendLimit' in request.resource.data)
+          || (request.resource.data.dailySendLimit is int
+            && request.resource.data.dailySendLimit >= 20
+            && request.resource.data.dailySendLimit <= 300))
+        && (!('defaultDormantHours' in request.resource.data)
+          || (request.resource.data.defaultDormantHours is int
+            && request.resource.data.defaultDormantHours >= 1
+            && request.resource.data.defaultDormantHours <= 720))
+        && (!('quickReplyTemplates' in request.resource.data)
+          || (request.resource.data.quickReplyTemplates is list
+            && request.resource.data.quickReplyTemplates.size() <= 10));
+    }
+
+    // CR-04: admin broadcast job create validation (`broadcast_jobs/{jobId}`).
+    function isValidBroadcastJobCreate() {
+      return request.resource.data.keys().hasOnly([
+          'id', 'title', 'message', 'targetGroupIds', 'isTestSend', 'status',
+          'totalTargets', 'sentCount', 'failedCount', 'results',
+          'createdBy', 'createdAt', 'startedAt', 'finishedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'id', 'title', 'message', 'targetGroupIds', 'isTestSend', 'status',
+          'totalTargets', 'sentCount', 'failedCount', 'results', 'createdBy', 'createdAt'
+        ])
+        && request.resource.data.status == 'QUEUED'
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.targetGroupIds is list
+        && request.resource.data.targetGroupIds.size() >= 1
+        && request.resource.data.targetGroupIds.size() <= 30
+        && request.resource.data.isTestSend is bool
+        && request.resource.data.sentCount == 0
+        && request.resource.data.failedCount == 0
+        && request.resource.data.results is list;
+    }
+
+    // CR-04: staff quick reply request create validation (`quick_reply_requests/{id}`).
+    function isValidQuickReplyCreate() {
+      return request.resource.data.keys().hasOnly([
+          'id', 'shipmentId', 'groupId', 'groupName', 'awbNumber',
+          'message', 'requestedBy', 'requestedAt', 'status', 'error', 'handledAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'id', 'shipmentId', 'groupId', 'awbNumber',
+          'message', 'requestedBy', 'requestedAt', 'status'
+        ])
+        && request.resource.data.status == 'QUEUED'
+        && request.resource.data.requestedBy is string
+        && request.resource.data.requestedBy == request.auth.token.email
+        && request.resource.data.groupId is string
+        && request.resource.data.groupId.size() > 0
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 500;
     }
 
     // CR-03: staff manual shipment creation schema check.
@@ -175,14 +237,41 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'groupId', 'groupName', 'enabled', 'active', 'timezone',
           'dailyReportEnabled', 'excelSheetName', 'cutoffTime',
-          'reportRecipientGroupId', 'notes', 'updatedAt', 'updatedBy'
+          'reportRecipientGroupId', 'notes',
+          'tags', 'operationalNote', 'assignedStaffEmails',
+          'lastMessageAt', 'dormantThresholdHours',
+          'updatedAt', 'updatedBy'
         ])
         && request.resource.data.groupId == groupId
         && request.resource.data.groupName is string
         && request.resource.data.groupName.size() > 0
         && request.resource.data.active is bool
-        && request.resource.data.enabled is bool;
+        && request.resource.data.enabled is bool
+        && (!('tags' in request.resource.data)
+          || (request.resource.data.tags is list && request.resource.data.tags.size() <= 5))
+        && (!('operationalNote' in request.resource.data)
+          || (request.resource.data.operationalNote is string
+            && request.resource.data.operationalNote.size() <= 300))
+        && (!('assignedStaffEmails' in request.resource.data)
+          || (request.resource.data.assignedStaffEmails is list
+            && request.resource.data.assignedStaffEmails.size() <= 20))
+        && (!('dormantThresholdHours' in request.resource.data)
+          || (request.resource.data.dormantThresholdHours is int
+            && request.resource.data.dormantThresholdHours >= 1
+            && request.resource.data.dormantThresholdHours <= 720));
       allow delete: if isAdmin();
+    }
+
+    match /broadcast_jobs/{jobId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidBroadcastJobCreate();
+      allow update, delete: if false; // Worker Admin SDK updates progress/results
+    }
+
+    match /quick_reply_requests/{reqId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidQuickReplyCreate();
+      allow update, delete: if false; // Worker Admin SDK updates status/result
     }
 
     match /allowed_users/{email} {

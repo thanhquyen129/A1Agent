@@ -1,12 +1,15 @@
 import {
   DEFAULT_LSS_TEMPLATES,
+  DEFAULT_QUICK_REPLY_TEMPLATES,
   type AllowedCommandSender,
   type AllowedUser,
   type AuditLog,
   type BotCommandRequest,
   type BotRuntimeSettings,
+  type BroadcastJob,
   type MessageTemplate,
   type MonitoredGroup,
+  type QuickReplyRequest,
   type ShipmentRecord,
   type SystemStatus,
   type ZaloContactsCatalog,
@@ -123,6 +126,11 @@ export const demoGroups: MonitoredGroup[] = [
     excelSheetName: 'LSS_HAN',
     cutoffTime: '18:00',
     reportRecipientGroupId: '',
+    tags: ['Ưu tiên', 'Đại lý lớn'],
+    operationalNote: 'Nhóm báo hàng chính đầu Hà Nội — ưu tiên xác nhận trước 17:30.',
+    assignedStaffEmails: [],
+    lastMessageAt: new Date(Date.now() - 15 * 60_000).toISOString(),
+    dormantThresholdHours: 48,
   },
   {
     groupId: DEMO_GROUP_B,
@@ -134,6 +142,11 @@ export const demoGroups: MonitoredGroup[] = [
     excelSheetName: 'KHO_NB',
     cutoffTime: '18:00',
     reportRecipientGroupId: '',
+    tags: ['Nội bộ'],
+    operationalNote: 'Nhóm điều phối kho Nội Bài.',
+    assignedStaffEmails: ['staff@lsslogistics.vn'],
+    lastMessageAt: new Date(Date.now() - 72 * 3_600_000).toISOString(),
+    dormantThresholdHours: 48,
   },
 ];
 
@@ -168,6 +181,17 @@ export const demoSystemStatus: SystemStatus = {
   lastBackupAt: new Date(Date.now() - 3_600_000).toISOString(),
   lastBackupFileName: 'backup_shipments_demo.json.gz',
   lastBackupFolderUrl: 'https://drive.google.com/drive/folders/demo',
+  health: {
+    state: 'HEALTHY',
+    dailySentCount: 18,
+    dailySendLimit: 150,
+    quotaDateKey: todayIsoInHcm(),
+    sendSuccessToday: 18,
+    sendFailedToday: 0,
+    disconnectsToday: 0,
+    lastInboundAt: new Date(Date.now() - 15 * 60_000).toISOString(),
+    lastOutboundAt: new Date(Date.now() - 30 * 60_000).toISOString(),
+  },
 };
 
 export const demoZaloGroupsCatalog: ZaloGroupsCatalog = {
@@ -237,9 +261,40 @@ export const demoBotSettings: BotRuntimeSettings = {
   defaultReportGroupName: 'Kho Nội Bài — Điều phối',
   autoReportEnabled: true,
   reportSchedules: ['18:00', '22:00'],
+  dailySendLimit: 150,
+  defaultDormantHours: 48,
+  quickReplyTemplates: DEFAULT_QUICK_REPLY_TEMPLATES.map((t) => ({ ...t })),
   updatedAt: new Date().toISOString(),
   updatedBy: 'demo@lsslogistics.vn',
 };
+
+export const demoBroadcastJobs: BroadcastJob[] = [
+  {
+    id: 'demo-broadcast-1',
+    title: 'Thông báo đổi giờ cut-off chuyến tối',
+    message: 'Kính gửi quý đối tác, hôm nay chuyến tối chốt hàng sớm hơn 30 phút (trước 17:30).',
+    targetGroupIds: [DEMO_GROUP_A],
+    isTestSend: false,
+    status: 'COMPLETED',
+    totalTargets: 1,
+    sentCount: 1,
+    failedCount: 0,
+    results: [
+      {
+        groupId: DEMO_GROUP_A,
+        groupName: 'LSS Hà Nội — Báo hàng',
+        ok: true,
+        sentAt: new Date(Date.now() - 45 * 60_000).toISOString(),
+      },
+    ],
+    createdBy: 'demo@lsslogistics.vn',
+    createdAt: new Date(Date.now() - 50 * 60_000).toISOString(),
+    startedAt: new Date(Date.now() - 49 * 60_000).toISOString(),
+    finishedAt: new Date(Date.now() - 45 * 60_000).toISOString(),
+  },
+];
+
+export const demoQuickReplies = new Map<string, QuickReplyRequest>();
 
 export const demoBotCommands: BotCommandRequest = {};
 
